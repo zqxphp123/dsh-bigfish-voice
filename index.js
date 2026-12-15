@@ -15,9 +15,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 export const name = 'bigfish-voice';
-export const inject = ['webServer', 'sessionController'];
+export const inject = ['webServer', 'sessionController', 'workspaceRegistry'];
 
 const ROUTE_PREFIX = '/bigfish-voice';
 const PKG = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
@@ -43,6 +45,17 @@ export function apply(ctx, config = {}) {
 
   const logFile = path.join(cfg.stateDir, 'host.log');
   const sessionFile = path.join(cfg.stateDir, 'session.json');
+  const HERE = path.dirname(fileURLToPath(import.meta.url));
+  const voiceWorker = fs.existsSync(path.join(HERE, 'src', 'voice_worker.py'))
+    ? path.join(HERE, 'src', 'voice_worker.py') : path.join(HERE, 'voice_worker.py');
+  const voiceDir = path.join(cfg.stateDir, 'voices');
+  const voiceIndexFile = path.join(voiceDir, 'voices.json');
+  const prefsFile = path.join(cfg.stateDir, 'preferences.json');
+  const workspaceDir = path.join(cfg.stateDir, 'workspace');
+  // 本机推理环境可放在 stateDir 下的 venv / models，也可用环境变量或配置覆盖。
+  const pythonPath = path.resolve(String(config.pythonPath || process.env.BIGFISH_VOICE_PYTHON || path.join(cfg.stateDir, 'venv', 'bin', 'python')).replace(/^~(?=$|[\\/])/, os.homedir()));
+  const voiceModel = path.resolve(String(config.modelPath || process.env.BIGFISH_VOICE_MODEL || path.join(cfg.stateDir, 'models', 'MOSS-TTS-Nano-100M')).replace(/^~(?=$|[\\/])/, os.homedir()));
+  let synthBusy = false;
   try { fs.mkdirSync(cfg.stateDir, { recursive: true }); } catch { /* ignore */ }
 
   function log(...parts) {
@@ -55,7 +68,8 @@ export function apply(ctx, config = {}) {
 
   const sc = ctx.sessionController;
   const jobs = new Map();
-  const state = { sessionId: null, currentJobId: null };
+  const state = { sessionId: null, currentJobId: null, workspaceTitle: String(config.workspaceTitle || '大肥鱼').trim().slice(0, 24) || '大肥鱼', workspace: null };
+  try { const saved = JSON.parse(fs.readFileSync(prefsFile, 'utf8')); if (saved && typeof saved.workspaceTitle === 'string' && saved.workspaceTitle.trim()) state.workspaceTitle = saved.workspaceTitle.trim().slice(0, 24); } catch { /* 首次使用，默认大肥鱼 */ }
 
   function loadSessionId() {
     if (state.sessionId) return state.sessionId;
@@ -74,14 +88,48 @@ export function apply(ctx, config = {}) {
     try { fs.rmSync(sessionFile, { force: true }); } catch { /* ignore */ }
   }
 
+  function savePrefs() {
+    try { fs.mkdirSync(cfg.stateDir, { recursive: true }); fs.writeFileSync(prefsFile, JSON.stringify({ workspaceTitle: state.workspaceTitle, updatedAt: new Date().toISOString() }, null, 2)); } catch (e) { log('save prefs failed', String(e && e.message || e)); }
+  }
+  async function ensureWorkspace() {
+    const registry = ctx.workspaceRegistry;
+    if (!registry || typeof registry.create !== 'function') throw new Error('DSH 工作区服务不可用');
+    state.workspace = null;
+    fs.mkdirSync(workspaceDir, { recursive: true });
+    let ws = typeof registry.resolveByPath === 'function' ? await registry.resolveByPath(workspaceDir) : registry.list().find((w) => w.path === workspaceDir);
+    if (!ws) ws = await registry.create(workspaceDir, state.workspaceTitle); else if (ws.title !== state.workspaceTitle && registry.list().every((w) => w.id === ws.id || w.title !== state.workspaceTitle)) { try { await ws.setTitle(state.workspaceTitle); } catch (e) { log('workspace rename skipped', String(e && e.message || e)); } }
+    state.workspace = ws;
+    log('workspace ready', ws.id || '', ws.title || state.workspaceTitle, workspaceDir);
+    return ws;
+  }
   async function createSession(signal) {
-    const created = await sc.create({ cwd: cfg.cwd });
+    let created;
+    try {
+      const ws = await ensureWorkspace();
+      created = await sc.create({ workspaceId: ws.id });
+    } catch (e) {
+      log('workspace session fallback -> cwd', String(e && e.message || e));
+      created = await sc.create({ cwd: cfg.cwd });
+    }
     const sid = created && created.sessionId;
     if (!sid) throw new Error('DSH 创建会话没有返回 sessionId');
     saveSessionId(sid);
-    log('created session', sid, 'preset=', created.agentPreset || '');
-    try { await sc.rename({ sessionId: sid, title: cfg.sessionTitle }); } catch (e) { log('rename skipped', String(e && e.message || e)); }
+    log('created session', sid, 'workspace=', state.workspace && state.workspace.id || '', 'preset=', created.agentPreset || '');
+    try { await sc.rename({ sessionId: sid, title: (state.workspace && state.workspace.title || state.workspaceTitle) + ' · ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) }); } catch (e) { log('rename skipped', String(e && e.message || e)); }
     return sid;
+  }
+
+  async function updateWorkspaceTitle(raw) {
+    const title = String(raw == null ? '' : raw).replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    if (!title) { const e = new Error('工作区名字不能为空'); e.status = 400; throw e; }
+    const old = state.workspaceTitle; state.workspaceTitle = title;
+    try {
+      let ws = state.workspace;
+      if (!ws) { fs.mkdirSync(workspaceDir, { recursive: true }); const reg = ctx.workspaceRegistry; ws = typeof reg.resolveByPath === 'function' ? await reg.resolveByPath(workspaceDir) : reg.list().find((w) => w.path === workspaceDir); if (!ws) ws = await reg.create(workspaceDir, title); else if (ws.title !== title) await ws.setTitle(title); state.workspace = ws; }
+      else if (ws.title !== title) await ws.setTitle(title);
+      savePrefs();
+      return { ok: true, workspaceTitle: state.workspaceTitle, workspaceId: ws && ws.id || null, workspacePath: workspaceDir };
+    } catch (e) { state.workspaceTitle = old; throw Object.assign(new Error('保存工作区名字失败：' + String(e && e.message || e)), { status: 409 }); }
   }
 
   function snapshot(job) {
@@ -115,7 +163,7 @@ export function apply(ctx, config = {}) {
   async function runJob(job) {
     const sig = job.abort.signal;
     let baseline = -1;
-    let sid = loadSessionId();
+    let sid = job.freshSession ? null : loadSessionId();
     try {
       let createdFresh = false;
       if (!sid) { sid = await createSession(sig); createdFresh = true; }
@@ -225,16 +273,16 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  function startJob(text) {
+  function startJob(text, options = {}) {
     if (state.currentJobId) {
       const cur = jobs.get(state.currentJobId);
       if (cur && (cur.status === 'working' || cur.status === 'needs-input')) return { busy: true, job: cur };
     }
-    const job = { id: randomUUID(), text, status: 'working', reply: '', error: '', pendingInput: [], createdAt: Date.now(), updatedAt: Date.now(), abort: new AbortController() };
+    const job = { id: randomUUID(), text, freshSession: options.freshSession !== false, status: 'working', reply: '', error: '', pendingInput: [], createdAt: Date.now(), updatedAt: Date.now(), abort: new AbortController() };
     jobs.set(job.id, job);
     while (jobs.size > 40) { const first = jobs.keys().next().value; if (first === state.currentJobId) break; jobs.delete(first); }
     state.currentJobId = job.id;
-    log('new job', job.id, JSON.stringify(text));
+    log('new job', job.id, job.freshSession ? 'fresh-session' : 'continue-session', JSON.stringify(text));
     runJob(job).catch((e) => log('unhandled runJob', String(e && e.stack || e)));
     return { busy: false, job };
   }
@@ -260,12 +308,12 @@ export function apply(ctx, config = {}) {
       res.end(body);
     } catch { /* ignore */ }
   }
-  function readJson(req) {
+  function readJson(req, maxBytes = 1024 * 1024) {
     return new Promise((resolve, reject) => {
       let size = 0; const chunks = [];
       req.on('data', (c) => {
         size += c.length;
-        if (size > 1024 * 1024) { reject(new Error('请求体过大')); try { req.destroy(); } catch { /* ignore */ } return; }
+        if (size > maxBytes) { reject(new Error('请求体过大')); try { req.destroy(); } catch { /* ignore */ } return; }
         chunks.push(c);
       });
       req.on('end', () => {
@@ -273,6 +321,84 @@ export function apply(ctx, config = {}) {
         try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { reject(new Error('请求体不是合法 JSON')); }
       });
       req.on('error', reject);
+    });
+  }
+
+  // ── 本机自定义音色（录音只保存在本机 stateDir，不离开这台电脑）──────────────
+  function readVoiceIndex() {
+    try {
+      const raw = JSON.parse(fs.readFileSync(voiceIndexFile, 'utf8'));
+      return { active: typeof raw.active === 'string' ? raw.active : 'default', recordings: Array.isArray(raw.recordings) ? raw.recordings : [] };
+    } catch { return { active: 'default', recordings: [] }; }
+  }
+  function writeVoiceIndex(idx) {
+    fs.mkdirSync(voiceDir, { recursive: true });
+    const tmp = voiceIndexFile + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(idx, null, 2));
+    fs.renameSync(tmp, voiceIndexFile);
+  }
+  function voiceInfo() {
+    const idx = readVoiceIndex();
+    idx.recordings = idx.recordings.filter((r) => r && typeof r.id === 'string' && fs.existsSync(path.join(voiceDir, r.id + '.wav')));
+    if (idx.active !== 'default' && !idx.recordings.some((r) => r.id === idx.active)) idx.active = 'default';
+    return {
+      ok: true, active: idx.active, recordings: idx.recordings,
+      ready: { python: fs.existsSync(pythonPath), model: fs.existsSync(path.join(voiceModel, 'model.safetensors')), worker: fs.existsSync(voiceWorker) },
+      limits: { minSeconds: 2, maxSeconds: 20, recommendSeconds: [4, 10], maxRecordingBytes: 8 * 1024 * 1024 },
+    };
+  }
+  function wavInfo(buf) {
+    if (!Buffer.isBuffer(buf) || buf.length < 44 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') return null;
+    let off = 12, rate = 0, channels = 0, bits = 0, dataBytes = 0;
+    while (off + 8 <= buf.length) {
+      const id = buf.toString('ascii', off, off + 4); const size = buf.readUInt32LE(off + 4);
+      if (id === 'fmt ') { channels = buf.readUInt16LE(off + 10); rate = buf.readUInt32LE(off + 12); bits = buf.readUInt16LE(off + 22); }
+      if (id === 'data') { dataBytes = Math.min(size, buf.length - off - 8); break; }
+      off += 8 + size + (size % 2);
+    }
+    if (!rate || !channels || !bits) return null;
+    const seconds = dataBytes / (rate * channels * (bits / 8));
+    return { rate, channels, bits, seconds };
+  }
+  function runSynth(text, voiceId) {
+    return new Promise((resolve, reject) => {
+      const idx = readVoiceIndex();
+      const id = voiceId || idx.active || 'default';
+      if (id === 'default') return reject(Object.assign(new Error('未选择自定义音色'), { code: 'default-voice' }));
+      const rec = idx.recordings.find((r) => r.id === id);
+      const ref = rec ? path.join(voiceDir, rec.id + '.wav') : '';
+      if (!rec || !fs.existsSync(ref)) return reject(Object.assign(new Error('自定义音色不存在，请重新录入'), { code: 'not-found' }));
+      const info = voiceInfo();
+      if (!info.ready.python || !info.ready.model || !info.ready.worker) {
+        return reject(Object.assign(new Error('本机克隆引擎还没装好（需要 Python 运行环境与 MOSS-TTS-Nano 模型）'), { code: 'not-ready' }));
+      }
+      const tmpDir = path.join(cfg.stateDir, 'voice-clips');
+      fs.mkdirSync(tmpDir, { recursive: true });
+      const out = path.join(tmpDir, randomUUID() + '.wav');
+      const child = spawn(pythonPath, [voiceWorker], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', PYTHONIOENCODING: 'utf-8' } });
+      let stdout = '', stderr = '', settled = false, timer = null;
+      const finish = (fn, val) => { if (settled) return; settled = true; if (timer) clearTimeout(timer); fn(val); };
+      timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* ignore */ } finish(reject, Object.assign(new Error('本地音色合成超时'), { code: 'timeout' })); }, 180000);
+      child.stdout.on('data', (c) => { if (stdout.length < 65536) stdout += c.toString('utf8'); });
+      child.stderr.on('data', (c) => { if (stderr.length < 131072) stderr += c.toString('utf8'); });
+      child.on('error', (e) => finish(reject, Object.assign(new Error('无法启动本机克隆引擎：' + e.message), { code: 'spawn' })));
+      child.on('close', (code) => {
+        if (settled) return;
+        try {
+          if (code !== 0 || !fs.existsSync(out)) {
+            const detail = (stderr.trim().split('\n').slice(-1)[0] || stdout.trim().slice(-200) || ('exit ' + code)).slice(0, 300);
+            log('voice synth failed', detail);
+            return finish(reject, Object.assign(new Error('本地音色合成失败：' + detail), { code: 'synth' }));
+          }
+          const wav = fs.readFileSync(out); try { fs.rmSync(out, { force: true }); } catch { /* ignore */ }
+          const wi = wavInfo(wav);
+          if (!wi || wav.length < 2000) return finish(reject, Object.assign(new Error('合成结果为空'), { code: 'empty' }));
+          let metrics = {}; try { metrics = JSON.parse(stdout.trim().split('\n').slice(-1)[0]); } catch { /* ignore */ }
+          log('voice synth ok', id, Math.round(wi.seconds * 100) / 100 + 's', JSON.stringify(metrics));
+          finish(resolve, { ok: true, audioBase64: wav.toString('base64'), mime: 'audio/wav', seconds: Math.round(wi.seconds * 100) / 100, voiceId: id, engine: 'MOSS-TTS-Nano-100M · MLX 本机' });
+        } catch (e) { finish(reject, e); }
+      });
+      child.stdin.end(JSON.stringify({ model: voiceModel, ref, text, out, maxTokens: 1024 }));
     });
   }
 
@@ -301,13 +427,76 @@ export function apply(ctx, config = {}) {
         const text = String(body && body.text || '').trim();
         if (!text) return sendJson(res, 400, { ok: false, message: '指令为空' });
         if (text.length > 4000) return sendJson(res, 400, { ok: false, message: '指令太长了' });
-        const r = startJob(text);
+        const r = startJob(text, { freshSession: body && body.freshSession !== false });
         if (r.busy) return sendJson(res, 409, { ok: false, code: 'busy', message: '我还在处理上一条指令，稍等一下哦', job: snapshot(r.job) });
         return sendJson(res, 200, { ok: true, jobId: r.job.id, job: snapshot(r.job) });
       }
       if (method === 'POST' && sub === '/cancel') {
         const body = await readJson(req).catch(() => ({}));
         return sendJson(res, 200, cancelJob(body && body.jobId));
+      }
+      if (method === 'GET' && sub === '/settings') {
+        let workspaceId = state.workspace && state.workspace.id || null;
+        try { if (ctx.workspaceRegistry && typeof ctx.workspaceRegistry.list === 'function' && fs.existsSync(workspaceDir)) { const found = typeof ctx.workspaceRegistry.resolveByPath === 'function' ? await ctx.workspaceRegistry.resolveByPath(workspaceDir) : ctx.workspaceRegistry.list().find((w) => w.path === workspaceDir); workspaceId = found && found.id || null; if (found && typeof found.title === 'string') state.workspaceTitle = found.title; } } catch { /* ignore */ }
+        return sendJson(res, 200, { ok: true, workspaceTitle: state.workspaceTitle, workspaceId, workspacePath: workspaceDir });
+      }
+      if (method === 'POST' && sub === '/settings') {
+        const body = await readJson(req);
+        try { return sendJson(res, 200, await updateWorkspaceTitle(body && body.workspaceTitle)); }
+        catch (e) { return sendJson(res, e.status || 500, { ok: false, message: String(e && e.message || e) }); }
+      }
+      if (method === 'GET' && sub === '/workspaces') {
+        try { const list = ctx.workspaceRegistry && typeof ctx.workspaceRegistry.list === 'function' ? ctx.workspaceRegistry.list().map((w) => ({ id: w.id, title: w.title, path: w.path, sessionIds: [...(w.sessionIds || [])] })) : []; return sendJson(res, 200, { ok: true, current: state.workspaceTitle, workspaces: list }); } catch (e) { return sendJson(res, 500, { ok: false, message: String(e && e.message || e) }); }
+      }
+      if (method === 'GET' && sub === '/voice') return sendJson(res, 200, voiceInfo());
+      if (method === 'GET' && sub === '/voice/audio') {
+        const id = String(url.searchParams.get('id') || '');
+        if (!/^[a-zA-Z0-9-]{4,64}$/.test(id)) return sendJson(res, 400, { ok: false, message: 'bad id' });
+        const file = path.join(voiceDir, id + '.wav');
+        if (!fs.existsSync(file)) return sendJson(res, 404, { ok: false, message: '音色不存在' });
+        const buf = fs.readFileSync(file); res.statusCode = 200; res.setHeader('Content-Type', 'audio/wav'); res.setHeader('Content-Length', String(buf.length)); res.setHeader('Cache-Control', 'no-store'); res.end(buf); return;
+      }
+      if (method === 'POST' && sub === '/voice/recording') {
+        const body = await readJson(req, 12 * 1024 * 1024);
+        const idx = readVoiceIndex();
+        if (idx.recordings.length >= 12) return sendJson(res, 400, { ok: false, message: '最多保存 12 个自定义音色，先删掉不用的吧' });
+        const name = String(body && body.name || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 24) || '我的音色';
+        const raw = String(body && body.audio || ''); const m = raw.match(/^data:audio\/wav;base64,([A-Za-z0-9+/=]+)$/);
+        if (!m) return sendJson(res, 400, { ok: false, message: '录音格式不正确，需要 WAV' });
+        let wav; try { wav = Buffer.from(m[1], 'base64'); } catch { wav = null; }
+        const wi = wavInfo(wav);
+        if (!wi || wav.length > 8 * 1024 * 1024) return sendJson(res, 400, { ok: false, message: '录音不是合法的 WAV 或文件太大' });
+        if (wi.seconds < 2 || wi.seconds > 20.5) return sendJson(res, 400, { ok: false, message: '录音时长需要在 2–20 秒之间' });
+        const id = 'v' + randomUUID().replace(/-/g, '').slice(0, 12);
+        fs.mkdirSync(voiceDir, { recursive: true });
+        fs.writeFileSync(path.join(voiceDir, id + '.wav'), wav);
+        const rec = { id, name, seconds: Math.round(wi.seconds * 100) / 100, createdAt: new Date().toISOString() };
+        idx.recordings.push(rec); idx.active = id; writeVoiceIndex(idx);
+        log('voice saved', id, JSON.stringify({ name, seconds: rec.seconds }));
+        return sendJson(res, 200, { ok: true, recording: rec, active: id, recordings: idx.recordings });
+      }
+      if (method === 'POST' && sub === '/voice/select') {
+        const body = await readJson(req); const idx = readVoiceIndex(); const id = String(body && body.id || 'default');
+        if (id !== 'default' && !idx.recordings.some((r) => r.id === id)) return sendJson(res, 404, { ok: false, message: '音色不存在' });
+        idx.active = id; writeVoiceIndex(idx); return sendJson(res, 200, { ok: true, active: id, recordings: idx.recordings });
+      }
+      if (method === 'POST' && sub === '/voice/delete') {
+        const body = await readJson(req); const idx = readVoiceIndex(); const id = String(body && body.id || '');
+        const keep = idx.recordings.filter((r) => r.id !== id);
+        if (keep.length === idx.recordings.length) return sendJson(res, 404, { ok: false, message: '音色不存在' });
+        idx.recordings = keep; if (idx.active === id) idx.active = 'default'; writeVoiceIndex(idx);
+        try { fs.rmSync(path.join(voiceDir, id + '.wav'), { force: true }); } catch { /* ignore */ }
+        return sendJson(res, 200, { ok: true, active: idx.active, recordings: idx.recordings });
+      }
+      if (method === 'POST' && sub === '/voice/synthesize') {
+        const body = await readJson(req); const text = String(body && body.text || '').trim();
+        if (!text) return sendJson(res, 400, { ok: false, code: 'empty', message: '没有要朗读的文字' });
+        if (text.length > 1500) return sendJson(res, 400, { ok: false, code: 'too-long', message: '这段文字太长了' });
+        if (synthBusy) return sendJson(res, 409, { ok: false, code: 'busy', message: '还在合成上一段语音' });
+        synthBusy = true;
+        try { return sendJson(res, 200, await runSynth(text, body && body.voiceId)); }
+        catch (e) { return sendJson(res, 503, { ok: false, code: e.code || 'synth', message: e.message || '本地音色合成失败' }); }
+        finally { synthBusy = false; }
       }
       return sendJson(res, 404, { ok: false, message: 'not found' });
     } catch (e) {

@@ -1,0 +1,30 @@
+// v0.5.0 UI 验收：未唤醒趴睡姿态、吸顶关闭按钮、悬浮头像切鲸鱼图标、工作区设置。
+// DSH_COOKIE=/tmp/dshcookie.txt PLAYWRIGHT_PATH=... CHROME_PATH=... node tests/ui-v050.cjs
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const fs = require('fs'); const path = require('path'); const os = require('os');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  let cookie = null;
+  for (const line of fs.readFileSync(process.env.DSH_COOKIE, 'utf8').split(/\r?\n/)) { if (!line.trim() || line.startsWith('#') && !line.startsWith('#HttpOnly_')) continue; const f = line.replace(/^#HttpOnly_/, '').split('\t'); if (f.length >= 7) { cookie = { name: f[5], value: f[6], domain: '127.0.0.1', path: '/', httpOnly: true }; break; } }
+  const outDir = process.env.SHOT_DIR || path.join(__dirname, 'shots'); fs.mkdirSync(outDir, { recursive: true });
+  const profile = path.join(os.tmpdir(), 'bigfish-v050-test-profile'); fs.rmSync(profile, { recursive: true, force: true });
+  const ctx = await chromium.launchPersistentContext(profile, { headless: true, executablePath: process.env.CHROME_PATH, viewport: { width: 1280, height: 860 }, locale: 'zh-CN', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--mute-audio'] });
+  await ctx.addCookies([cookie]); const page = ctx.pages()[0] || await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(String(e).slice(0, 300)));
+  await page.goto('http://127.0.0.1:3080/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForSelector('#bigfish-voice-root', { state: 'attached', timeout: 25000 }); await page.waitForTimeout(1800);
+  await page.evaluate(() => { const b = document.querySelector('.dsvs-boot'); if (b) b.click(); }); await page.waitForTimeout(500);
+  await page.evaluate(async () => { const m = document.querySelector('.dshpp-welcome-mask'); if (m) { const cb = m.querySelector('input'); const btn = m.querySelector('button.primary') || m.querySelector('button'); if (cb && !cb.checked) cb.click(); await new Promise((r) => setTimeout(r, 220)); if (btn && !btn.disabled) btn.click(); } }); await page.waitForTimeout(1300); await page.keyboard.press('Escape').catch(() => {}); await page.waitForTimeout(700);
+  const snap = () => page.evaluate(() => { const r = document.getElementById('bigfish-voice-root'); const s = r.shadowRoot; const q = (x) => s.querySelector(x); const rect = (e) => { const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) }; }; const p = s.getElementById('panel'); const h = q('.panel > header'); const x = s.getElementById('minBtn'); return { version: q('.version').textContent.trim(), wrapClass: q('.wrap').className, mood: s.getElementById('moodText').textContent, stageDisplay: getComputedStyle(s.getElementById('stage')).display, sleepDisplay: getComputedStyle(s.getElementById('sleepStage')).display, sleepSvg: !!q('#sleepStage svg.bf-sleep-svg'), zzz: s.querySelectorAll('#sleepStage .zzz text').length, scrollTop: p.scrollTop, scrollHeight: p.scrollHeight, clientHeight: p.clientHeight, panel: rect(p), header: rect(h), closeBtn: rect(x), closeVisible: !!x && x.getBoundingClientRect().top >= 0 && x.getBoundingClientRect().bottom <= innerHeight, closeZ: getComputedStyle(h).zIndex, orbClass: s.getElementById('orb').className, orbIconDisplay: getComputedStyle(q('.orbIcon')).display, orbSvgDisplay: getComputedStyle(s.getElementById('orb').querySelector('.orbArt > svg')).display, avatarVal: (s.getElementById('avatarStyleSel')||{}).value || null, workspaceVal: (s.getElementById('workspaceName')||{}).value || null, v: window.__bigfishVoiceDebug ? window.__bigfishVoiceDebug().version : null, hasSel: !!s.getElementById('avatarStyleSel'), hasWs: !!s.getElementById('workspaceName'), ids: [...s.querySelectorAll('select,input')].map(e=>e.id), workspaceNote: s.getElementById('workspaceNote').textContent, wsSettings: { workspaceId: s.getElementById('workspaceNote').textContent, } }; });
+  let st = await snap(); console.log('IDLE', JSON.stringify(st)); await page.screenshot({ path: path.join(outDir, 'v050-01-sleep.png') });
+  const before = { close: st.closeBtn, header: st.header };
+  // 展开设置，滚动面板到底，检查关闭按钮位置/层级不变
+  await page.evaluate(() => { const s = document.getElementById('bigfish-voice-root').shadowRoot; s.querySelector('details.settings').open = true; const p = s.getElementById('panel'); p.scrollTop = p.scrollHeight; });
+  await page.waitForTimeout(400); st = await snap(); console.log('SCROLLED', JSON.stringify({ scrollTop: st.scrollTop, max: st.scrollHeight - st.clientHeight, header: st.header, closeBtn: st.closeBtn, closeVisible: st.closeVisible, closeZ: st.closeZ, wsVal: st.workspaceVal, note: st.workspaceNote }));
+  await page.screenshot({ path: path.join(outDir, 'v050-02-sticky-settings.png') });
+  const moved = Math.abs(st.closeBtn.y - before.close.y) + Math.abs(st.closeBtn.x - before.close.x);
+  // 切到鲸鱼图标头像，仍保持趴睡舞台
+  await page.evaluate(() => { const s = document.getElementById('bigfish-voice-root').shadowRoot; const sel = s.getElementById('avatarStyleSel'); sel.value = 'icon'; sel.dispatchEvent(new Event('change', { bubbles: true })); s.getElementById('panel').scrollTop = 0; }); await page.waitForTimeout(500);
+  st = await snap(); console.log('ICON', JSON.stringify({ orbClass: st.orbClass, orbIconDisplay: st.orbIconDisplay, orbSvgDisplay: st.orbSvgDisplay, avatarVal: st.avatarVal, mood: st.mood, sleepDisplay: st.sleepDisplay })); await page.screenshot({ path: path.join(outDir, 'v050-03-icon-avatar.png') });
+  console.log('CHECK', JSON.stringify({ movedPixels: moved, stickyPass: moved === 0, sleepPass: st.wrapClass.includes('mood-sleep') && st.sleepDisplay !== 'none' && st.sleepSvg && st.zzz === 3, iconPass: st.orbClass.includes('style-icon') && st.orbIconDisplay !== 'none' && st.orbSvgDisplay === 'none', errors: errs.slice(0, 4) }));
+  await ctx.close();
+})().catch((e) => { console.error('FAIL', e); process.exit(1); });

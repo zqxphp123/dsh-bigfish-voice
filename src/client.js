@@ -19,7 +19,7 @@ window.__ModuleLoader__.load({
     const WAKE_LINES = ['哎，我在呢！有什么事吩咐呀？', '来啦来啦，大肥鱼报到！', '嗯？叫我呀，说吧，要我做什么？', '在的在的，你说吧！'];
     const SLEEP_LINES = ['好嘞，那我先歇着啦，有事再喊我～', '行，我先睡啦，需要我的时候叫一声“大肥鱼”就行。'];
     const ACK_LINES = ['好嘞，我这就去办！', '收到，马上安排～', '交给我吧，稍等一下。'];
-    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1' };
+    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1', avatarStyle: 'bigfishVoice.avatarStyle.v1' };
     const AWAKE_MS = 30000;
     const ORB_SIZE = 72;       // 悬浮图标直径（含描边）
     const ORB_EDGE = 6;        // 图标与视口边缘的最小留白
@@ -27,6 +27,7 @@ window.__ModuleLoader__.load({
     // 鲸鱼女仆形象在构建时由 assets/mascot.svg、assets/orb.svg 内联进来（见 scripts/build.mjs）
     const MASCOT_SVG = __BIGFISH_MASCOT_SVG__;
     const MASCOT_ORB_SVG = __BIGFISH_ORB_SVG__;
+    const SLEEPING_SVG = __BIGFISH_SLEEP_SVG__;
 
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
     const delay = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -86,6 +87,9 @@ window.__ModuleLoader__.load({
   .panel.open { display: block; animation: pop .16s ease-out; }
   @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.97); } to { opacity: 1; transform: none; } }
   header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  /* 面板头部吸顶：上下滚动时关闭按钮与标题始终留在最上层 */
+  .panel > header { position: sticky; top: -14px; z-index: 30; margin: -14px -14px 10px; padding: 14px 14px 10px; background: rgba(248,250,255,.975); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-bottom: 1px solid rgba(124,146,255,.15); border-radius: 20px 20px 0 0; box-shadow: 0 6px 12px -10px rgba(30,50,120,.25); }
+  .panel > header .icon-btn { position: relative; z-index: 31; flex: none; }
   .brand { display: flex; align-items: center; gap: 9px; }
   .logo { width: 34px; height: 34px; border-radius: 11px; background: linear-gradient(145deg, #6b8aff, #3f5cf0); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(77,107,254,.32); flex: none; }
   .logo svg { width: 23px; height: 23px; }
@@ -132,6 +136,23 @@ window.__ModuleLoader__.load({
   .settingRow label { flex: none; width: 76px; color: #5b6788; }
   .settingRow select { flex: 1; min-width: 0; border: 1px solid #dbe1f5; border-radius: 8px; padding: 4px 6px; font-size: 12px; background: #fff; color: #263156; font-family: inherit; }
   .settingRow input[type=range] { flex: 1; accent-color: #4d6bfe; }
+  .voiceBox { margin-top: 8px; padding: 8px; border-radius: 11px; background: #f3f6ff; border: 1px solid #e0e8ff; }
+  .miniBtn { border: 1px solid #c7d4ff; border-radius: 9px; padding: 5px 9px; background: #fff; color: #3246cf; font-weight: 700; font-size: 11.5px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+  .miniBtn:hover { background: #eaf0ff; }
+  .miniBtn:disabled { opacity: .55; cursor: default; }
+  .miniBtn.danger { color: #b62d4a; border-color: #ffd0d9; }
+  .recRow { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .recStatus { flex: 1; min-width: 120px; font-size: 11px; color: #627099; line-height: 1.45; }
+  .recLive { display: flex; align-items: center; gap: 7px; margin-top: 7px; color: #b4234a; font-size: 11.5px; font-weight: 700; }
+  .recDot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.18); animation: recBlink 1s infinite; }
+  @keyframes recBlink { 50% { opacity: .3; } }
+  .recSave { display: flex; gap: 6px; margin-top: 7px; }
+  .recSave input { flex: 1; min-width: 0; border: 1px solid #dbe1f5; border-radius: 8px; padding: 5px 8px; font-size: 12px; color: #17203d; background: #fff; font-family: inherit; }
+  .recList { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .recItem { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #47547a; }
+  .recItem .recName { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recItem button { border: none; background: transparent; color: #5265bd; cursor: pointer; font-size: 11px; padding: 2px 4px; font-family: inherit; }
+  .recItem button:hover { text-decoration: underline; }
   .stopBtn { width: 100%; margin-top: 7px; border: 1px solid #fecdd3; background: #fff1f2; color: #be123c; border-radius: 10px; padding: 7px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
   .stopBtn:hover { background: #ffe4e6; }
   [hidden] { display: none !important; }
@@ -156,6 +177,19 @@ window.__ModuleLoader__.load({
   .hero::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle at 14% 22%, rgba(255,255,255,.95) 0 3px, transparent 4px), radial-gradient(circle at 21% 66%, rgba(255,255,255,.76) 0 5px, transparent 6px), radial-gradient(circle at 86% 24%, rgba(255,255,255,.85) 0 4px, transparent 5px), radial-gradient(circle at 78% 72%, rgba(255,255,255,.7) 0 2.5px, transparent 3.5px), radial-gradient(circle at 66% 15%, rgba(143,240,255,.7) 0 3px, transparent 4px), radial-gradient(circle at 30% 12%, rgba(255,229,122,.75) 0 2.5px, transparent 3.5px); opacity: .95; }
   .hero::after { content: ''; position: absolute; left: 50%; bottom: -42px; width: 250px; height: 86px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(255,255,255,.95), rgba(255,255,255,0)); pointer-events: none; }
   .hero .stage { position: absolute; left: 50%; bottom: -18px; width: 234px; height: 234px; transform: translateX(-50%); pointer-events: none; z-index: 1; filter: drop-shadow(0 9px 14px rgba(38,64,170,.2)); }
+  .hero .stage.sleepStage { display: none; width: 292px; height: 190px; bottom: 5px; filter: drop-shadow(0 8px 12px rgba(38,64,170,.17)); }
+  .wrap.mood-sleep .hero .stage:not(.sleepStage) { display: none; }
+  .wrap.mood-sleep .hero .stage.sleepStage { display: block; }
+  .wrap.mood-sleep .hero .liveBubble { display: none; }
+  .orbIcon { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; pointer-events: none; }
+  .orbIcon svg { width: 48px; height: 48px; display: block; filter: drop-shadow(0 2px 3px rgba(20,35,120,.28)); }
+  .orb.style-icon .orbArt { background: radial-gradient(circle at 34% 25%, #8aa9ff 0%, #506ff5 48%, #334ed0 100%); }
+  .orb.style-icon .orbArt > svg { display: none; }
+  .orb.style-icon .orbIcon { display: flex; }
+  .wsBox { margin-top: 8px; padding: 8px; border-radius: 11px; background: #f3f6ff; border: 1px solid #e0e8ff; }
+  .wsBox .settingRow { margin-top: 0; }
+  .settingRow .textInput { flex: 1; min-width: 0; border: 1px solid #dbe1f5; border-radius: 8px; padding: 4px 7px; font-size: 12px; background: #fff; color: #263156; font-family: inherit; }
+  .wsNote { margin-top: 6px; font-size: 11px; color: #7b86a5; line-height: 1.5; word-break: break-all; }
   .hero .stage svg.bf-svg { width: 100%; height: 100%; display: block; overflow: visible; }
   .heroTag { position: absolute; left: 11px; top: 10px; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; background: rgba(255,255,255,.8); backdrop-filter: blur(8px); box-shadow: 0 2px 8px rgba(54,83,190,.12); font-size: 11px; font-weight: 700; color: #2a3a8f; white-space: nowrap; }
   .heroTag i { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.16); transition: background .2s ease; }
@@ -181,6 +215,7 @@ window.__ModuleLoader__.load({
     </header>
     <div class="hero" id="hero" aria-label="大肥鱼形象舞台">
       <div class="stage" id="stage">${MASCOT_SVG}</div>
+      <div class="stage sleepStage" id="sleepStage">${SLEEPING_SVG}</div>
       <div class="heroTag sleep" id="heroTag"><i></i><span id="moodText">大肥鱼 · 待机中</span></div>
       <div class="liveBubble" id="liveBubble" aria-hidden="true"></div>
     </div>
@@ -194,18 +229,26 @@ window.__ModuleLoader__.load({
     <details class="settings">
       <summary>音色与灵敏度</summary>
       <div class="settingRow"><label for="volRange">播报音量</label><input id="volRange" type="range" min="0" max="1" step="0.05" value="1"><span id="volVal" style="width:36px;text-align:right;flex:none">100%</span></div>
+      <div class="settingRow"><label for="avatarStyleSel">悬浮头像</label><select id="avatarStyleSel"><option value="character">角色头像</option><option value="icon">鲸鱼图标</option></select></div>
       <div class="settingRow"><label for="voiceSel">播报音色</label><select id="voiceSel"><option value="edge/zh-CN-XiaoyiNeural">晓伊（活泼女声）</option></select></div>
+      <div class="voiceBox" id="voiceBox">
+        <div class="recRow"><button type="button" class="miniBtn" id="recVoiceBtn">🎙 录入我的音色</button><span class="recStatus" id="recStatus">用 3–8 秒自然说几句话，录音只保存在这台电脑。</span></div>
+        <div class="recLive" id="recLive" hidden><span class="recDot"></span><span id="recTime">0.0 秒</span><span>正在听你说话…</span></div>
+        <div class="recSave" id="recSave" hidden><input id="voiceName" maxlength="24" placeholder="给音色起个名字，如：我的声音" aria-label="音色名称"><button type="button" class="miniBtn" id="recStopBtn">停止并保存</button></div>
+        <div class="recList" id="recList"></div>
+      </div>
       <div class="settingRow"><label for="sensRange">麦克风灵敏度</label><input id="sensRange" type="range" min="0.6" max="2" step="0.1" value="1"></div>
     </details>
+    <div class="wsBox"><div class="settingRow"><label for="workspaceName">语音工作区</label><input class="textInput" id="workspaceName" maxlength="24" placeholder="大肥鱼" aria-label="语音工作区名称"><button type="button" class="miniBtn" id="saveWorkspaceBtn">保存</button></div><div class="wsNote" id="workspaceNote">每次唤醒都会在「大肥鱼」工作区里新建一个普通会话，历史可在侧栏回看。</div></div>
     <div class="hint" id="hint">需保持本页面打开并允许麦克风；结果会显示在桌宠气泡里并由语音念出来。</div>
     <div class="version">BigFish Voice v${BIGFISH_VERSION} · 鲸鱼女仆形象 · 悬浮图标可拖动</div>
   </section>
-  <button class="orb" id="orb" title="大肥鱼语音助手（拖动移动 · 点击展开/收起）" aria-label="大肥鱼语音助手，可拖动移动，点击展开或收起"><span class="orbArt">${MASCOT_ORB_SVG}</span><span class="ring"></span><span class="badge"></span></button>
+  <button class="orb" id="orb" title="大肥鱼语音助手（拖动移动 · 点击展开/收起）" aria-label="大肥鱼语音助手，可拖动移动，点击展开或收起"><span class="orbArt">${MASCOT_ORB_SVG}<span class="orbIcon" aria-hidden="true">${WHALE_SVG}</span></span><span class="ring"></span><span class="badge"></span></button>
 </div>`;
 
       document.body.appendChild(host);
       const $ = (id) => shadow.getElementById(id);
-      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap') };
+      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), avatarStyleSel: $('avatarStyleSel'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn') };
 
       const savedSens = parseFloat(localStorage.getItem(KEYS.sens) || '1');
       const savedVol = parseFloat(localStorage.getItem(KEYS.volume) || '1');
@@ -219,11 +262,15 @@ window.__ModuleLoader__.load({
         speakSeq: 0, stopAudio: null, petBusy: false, petLockId: null,
         panelOpen: true, logs: [], hintTimer: null, audio: null, audioUrl: null,
         talk: 0, talkMood: '', liveTimer: null, liveUntil: 0,
-        orbPos: { x: 0, y: 0 }, orbDragging: false,
+        orbPos: { x: 0, y: 0 }, orbDragging: false, wakeFresh: true,
+        avatarStyle: (() => { try { return localStorage.getItem(KEYS.avatarStyle) === 'icon' ? 'icon' : 'character'; } catch { return 'character'; } })(),
+        rec: { state: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, seconds: 0 },
+        custom: { ready: {}, recordings: [], active: 'default' },
         lip: { ac: null, analyser: null, buf: null, freq: null, src: null, playing: false },
         disposed: false, raf: 0, timers: new Set(),
       };
       if (el.sensRange) el.sensRange.value = String(S.sens);
+      if (el.avatarStyleSel) el.avatarStyleSel.value = S.avatarStyle;
       try { if (el.voiceSel) el.voiceSel.value = S.voice; } catch { /* ignore */ }
       try { if (el.volRange) el.volRange.value = String(S.volume); if (el.volVal) el.volVal.textContent = Math.round(S.volume * 100) + '%'; } catch { /* ignore */ }
 
@@ -398,7 +445,7 @@ window.__ModuleLoader__.load({
         if (el.dot) el.dot.className = 'dot ' + cls;
         if (el.awakeTag) el.awakeTag.classList.toggle('show', S.awake && S.enabled);
         if (el.orb) {
-          const oc = 'orb ' + cls + (S.capturing && !S.speaking ? ' listening' : '') + (S.speaking ? ' speaking' : '') + (S.busy && !S.speaking ? ' thinking' : '') + (S.awake && S.phase === 'standby' && !S.capturing ? ' live' : '') + (S.orbDragging ? ' dragging' : '');
+          const oc = 'orb ' + cls + (S.capturing && !S.speaking ? ' listening' : '') + (S.speaking ? ' speaking' : '') + (S.busy && !S.speaking ? ' thinking' : '') + (S.awake && S.phase === 'standby' && !S.capturing ? ' live' : '') + (S.orbDragging ? ' dragging' : '') + (S.avatarStyle === 'icon' ? ' style-icon' : '');
           if (el.orb.className !== oc) el.orb.className = oc;
         }
         if (el.meterFill) {
@@ -418,6 +465,7 @@ window.__ModuleLoader__.load({
           if (S.talkMood !== mood) {
             S.talkMood = mood;
             for (const svg of [el.stageSvg, el.orbSvg]) { if (svg) svg.dataset.mood = mood; }
+            if (el.wrap) el.wrap.classList.toggle('mood-sleep', mood === 'sleep');
             const info = MOOD_INFO[mood] || MOOD_INFO.idle;
             if (el.moodText) el.moodText.textContent = info.label;
             if (el.heroTag) el.heroTag.className = 'heroTag ' + info.cls;
@@ -443,7 +491,7 @@ window.__ModuleLoader__.load({
           if (S.liveUntil && now > S.liveUntil) { S.liveUntil = 0; setLiveBubble(''); }
         }
         if (S.awake && S.enabled && !S.busy && !S.speaking && !S.recognizing && !S.petBusy && Date.now() > S.awakeUntil) {
-          S.awake = false;
+          S.awake = false; S.wakeFresh = true;
           updateHeard('我先休息啦～需要我的时候再喊一声「大肥鱼」。');
         }
         S.raf = requestAnimationFrame(renderLoop);
@@ -496,10 +544,10 @@ window.__ModuleLoader__.load({
 
       const ttsCache = new Map();
       // 桌宠的 /voice/speak 在云端合成失败时会返回 HTTP 200 + JSON {ok:false}；必须先校验 content-type，再重试/换音色。
-      async function fetchTts(speech) {
-        const key = S.voice + '\n' + speech;
+      async function fetchEdgeTts(speech, preferred) {
+        const key = preferred + '\n' + speech;
         const hit = ttsCache.get(key); if (hit) return hit;
-        const voices = [S.voice];
+        const voices = [preferred];
         for (const f of ['edge/zh-CN-XiaoxiaoNeural', 'edge/zh-CN-XiaoyiNeural']) if (!voices.includes(f)) voices.push(f);
         let lastMsg = '语音合成失败';
         for (let attempt = 0; attempt < 4; attempt++) {
@@ -525,6 +573,43 @@ window.__ModuleLoader__.load({
           await delay(attempt === 0 ? 250 : 500 * attempt);
         }
         throw new Error(lastMsg);
+      }
+
+      // 用户录入的音色（MOSS-TTS-Nano 在本机零样本克隆）；WAV 直接合成成 Blob 播放。
+      async function fetchLocalTts(speech, voiceId) {
+        const vkey = 'custom:' + voiceId; const key = vkey + '\n' + speech;
+        const hit = ttsCache.get(key); if (hit) return hit;
+        const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch { /* ignore */ } }, 185000) : null;
+        try {
+          const res = await fetch(API + '/voice/synthesize', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: speech, voiceId }), signal: ctl ? ctl.signal : undefined });
+          let data = null; try { data = await res.json(); } catch { data = null; }
+          if (!data) throw new Error('HTTP ' + res.status);
+          if (!data.ok || !data.audioBase64) throw new Error(data.message || '本地音色合成失败');
+          const bin = atob(data.audioBase64); const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const blob = new Blob([bytes], { type: data.mime || 'audio/wav' });
+          if (blob.size < 256) throw new Error('合成音频为空');
+          const out = { blob, voice: vkey, local: true, seconds: data.seconds };
+          ttsCache.set(key, out); if (ttsCache.size > 12) ttsCache.delete(ttsCache.keys().next().value);
+          return out;
+        } catch (e) {
+          if (e && e.name === 'AbortError') throw new Error('本机合成超时');
+          throw e;
+        } finally { if (timer) clearTimeout(timer); }
+      }
+
+      async function fetchTts(speech) {
+        if (S.voice.startsWith('custom:')) {
+          try { return await fetchLocalTts(speech, S.voice.slice(7)); }
+          catch (e) {
+            const msg = shortErr(e);
+            addLog('system', '自定义音色这次没合成出来，先用默认音色播报：' + msg);
+            showHint('自定义音色这次没成功（' + msg + '），已自动改用默认音色播报。', true, 7000);
+            return await fetchEdgeTts(speech, TTS_FALLBACK);
+          }
+        }
+        return await fetchEdgeTts(speech, S.voice);
       }
 
       function stopSpeaking() {
@@ -572,7 +657,8 @@ window.__ModuleLoader__.load({
               if (err && err.name === 'NotAllowedError') showHint('浏览器拦截了自动播放：请用鼠标点一下页面或浮球，之后我就能出声啦。', true, 9000);
               finish();
             });
-            const guard = setTimeout(finish, Math.max(20000, speech.length * 500));
+            const guard = setTimeout(finish, Math.max(45000, speech.length * 1500));
+            a.addEventListener('loadedmetadata', () => { clearTimeout(guard); const dur = Number.isFinite(a.duration) ? a.duration : 0; if (dur > 0) setTimeout(finish, dur * 1000 + 5000); }, { once: true });
             a.addEventListener('ended', () => { clearTimeout(guard); finish(); }, { once: true });
           });
         } catch (e) {
@@ -588,6 +674,159 @@ window.__ModuleLoader__.load({
           }
         }
       }
+
+      // ================= 录入我的音色（本机录音 → 24k 单声道 WAV → 零样本克隆） =================
+      const RECOMMEND_SECONDS = 6, MAX_REC_SECONDS = 16;
+      function bytesToBase64(bytes) {
+        let bin = ''; const step = 0x8000;
+        for (let i = 0; i < bytes.length; i += step) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+        return btoa(bin);
+      }
+      async function blobToWav24k(blob) {
+        const raw = await blob.arrayBuffer();
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) throw new Error('浏览器不支持音频解码');
+        const ac = new AC(); let decoded;
+        try { decoded = await ac.decodeAudioData(raw.slice(0)); } finally { try { await ac.close(); } catch { /* ignore */ } }
+        const sr = decoded.sampleRate, chs = decoded.numberOfChannels, len = decoded.length;
+        const mono = new Float32Array(len);
+        for (let c = 0; c < chs; c++) { const d = decoded.getChannelData(c); for (let i = 0; i < len; i++) mono[i] += d[i] / chs; }
+        const target = 24000, ratio = sr / target, outLen = Math.max(1, Math.round(len / ratio));
+        const out = new Float32Array(outLen);
+        for (let i = 0; i < outLen; i++) {
+          const pos = i * ratio, i0 = Math.floor(pos), i1 = Math.min(len - 1, i0 + 1), f = pos - i0;
+          out[i] = mono[Math.min(len - 1, i0)] * (1 - f) + mono[i1] * f;
+        }
+        let peak = 0; for (let i = 0; i < outLen; i++) { const a = Math.abs(out[i]); if (a > peak) peak = a; }
+        let gain = 1; if (peak > 0.0005 && peak < 0.86) gain = Math.min(5, 0.9 / peak);
+        const buf = new ArrayBuffer(44 + outLen * 2), dv = new DataView(buf);
+        const ws = (off, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(off + i, t.charCodeAt(i)); };
+        ws(0, 'RIFF'); dv.setUint32(4, 36 + outLen * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, target, true); dv.setUint32(28, target * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, outLen * 2, true);
+        for (let i = 0; i < outLen; i++) { let v = Math.max(-1, Math.min(1, out[i] * gain)); dv.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+        return { bytes: new Uint8Array(buf), seconds: outLen / target };
+      }
+      function recSetStatus(text) { if (el.recStatus) el.recStatus.textContent = text; }
+      function updateRecUI() {
+        if (!el.recVoiceBtn) return;
+        const st = S.rec.state;
+        el.recVoiceBtn.disabled = st !== 'idle';
+        if (el.recLive) el.recLive.hidden = st !== 'recording';
+        if (el.recSave) el.recSave.hidden = st !== 'recording';
+        if (el.recStopBtn) el.recStopBtn.disabled = st !== 'recording';
+        if (el.recTime) el.recTime.textContent = st === 'recording' ? ((performance.now() - S.rec.start) / 1000).toFixed(1) + ' 秒' : '0.0 秒';
+        if (st === 'recording') { el.recVoiceBtn.textContent = '● 录音中…'; if (el.recStopBtn) el.recStopBtn.textContent = '停止并保存'; }
+        else if (st === 'encoding') { el.recVoiceBtn.textContent = '⏳ 正在保存…'; if (el.recStatus) el.recStatus.textContent = '正在整理录音并保存到本机…'; }
+        else { el.recVoiceBtn.textContent = '🎙 重新录入音色'; if (el.recStopBtn) el.recStopBtn.textContent = '停止并保存'; }
+      }
+      function resetRecState() { const rec = S.rec; if (rec.tick) clearInterval(rec.tick); if (rec.timer) clearTimeout(rec.timer); rec.tick = null; rec.timer = null; try { if (rec.stream) rec.stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ } rec.stream = null; rec.recorder = null; rec.chunks = []; S.rec = { state: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, seconds: 0 }; }
+      async function startVoiceRecording() {
+        if (S.rec.state !== 'idle' || S.disposed) return;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') { recSetStatus('这个浏览器不支持录音，请用新版 Chrome / Edge。'); return; }
+        if (S.enabled) { disableVoice(); showHint('为了录入音色，先暂停了语音唤醒；保存后可以再开启。', false, 5000); }
+        S.rec.state = 'starting'; updateRecUI(); recSetStatus('正在请求麦克风权限…');
+        let stream;
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
+        catch (e) {
+          S.rec = { state: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, seconds: 0 }; updateRecUI();
+          const nm = e && e.name || ''; recSetStatus(nm === 'NotAllowedError' ? '没有麦克风权限：请点地址栏左侧允许麦克风后再试。' : ('打不开麦克风：' + shortErr(e))); return;
+        }
+        if (S.disposed) { try { stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ } return; }
+        let mr;
+        try { const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }); mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
+        catch (e) { try { stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ } S.rec = { state: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, seconds: 0 }; updateRecUI(); recSetStatus('创建录音器失败：' + shortErr(e)); return; }
+        const rec = { state: 'recording', stream, recorder: mr, chunks: [], start: performance.now(), timer: null, tick: null, seconds: 0 };
+        S.rec = rec; mr.ondataavailable = (ev) => { if (ev.data && ev.data.size) rec.chunks.push(ev.data); };
+        mr.onerror = (ev) => { const msg = shortErr(ev && ev.error || '录音器出错'); resetRecState(); updateRecUI(); recSetStatus('录音出错：' + msg); };
+        mr.onstop = () => { finalizeVoiceRecording(rec).catch((e) => { resetRecState(); updateRecUI(); recSetStatus('录音没保存成功：' + shortErr(e)); }); };
+        rec.tick = setInterval(() => { if (S.rec.state === 'recording' && el.recTime) el.recTime.textContent = ((performance.now() - rec.start) / 1000).toFixed(1) + ' 秒'; }, 100);
+        rec.timer = setTimeout(() => { stopVoiceRecording(); }, MAX_REC_SECONDS * 1000);
+        try { mr.start(100); } catch (e) { resetRecState(); updateRecUI(); recSetStatus('开始录音失败：' + shortErr(e)); return; }
+        updateRecUI(); recSetStatus('正在录音：自然说话即可，建议 ' + RECOMMEND_SECONDS + ' 秒左右。');
+      }
+      function stopVoiceRecording() {
+        if (S.rec.state !== 'recording') return;
+        const rec = S.rec; rec.seconds = (performance.now() - rec.start) / 1000; rec.state = 'encoding';
+        if (rec.tick) clearInterval(rec.tick); if (rec.timer) clearTimeout(rec.timer); rec.tick = null; rec.timer = null;
+        updateRecUI();
+        try { if (rec.recorder && rec.recorder.state !== 'inactive') rec.recorder.stop(); else finalizeVoiceRecording(rec); } catch (e) { resetRecState(); updateRecUI(); recSetStatus('停止录音失败：' + shortErr(e)); }
+      }
+      async function finalizeVoiceRecording(rec) {
+        if (!rec || (S.rec !== rec && S.rec.state !== 'encoding')) return;
+        const secs = rec.seconds || ((performance.now() - rec.start) / 1000);
+        try { if (rec.stream) rec.stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+        try {
+          if (secs < 2) throw new Error('录音太短啦，至少要说 2 秒');
+          const blob = new Blob(rec.chunks, { type: rec.recorder && rec.recorder.mimeType || 'audio/webm' });
+          if (blob.size < 800) throw new Error('没有录到声音，检查一下麦克风');
+          const wav = await blobToWav24k(blob);
+          if (wav.seconds < 2) throw new Error('有效语音太短，再多说几句吧');
+          if (wav.seconds > 20.5) throw new Error('录音超过 20 秒啦');
+          const name = String(el.voiceName && el.voiceName.value || '').trim().slice(0, 24) || ('我的音色 ' + (S.custom.recordings.length + 1));
+          const data = await postJSON(API + '/voice/recording', { name, audio: 'data:audio/wav;base64,' + bytesToBase64(wav.bytes) });
+          if (!data || !data.ok) throw new Error((data && data.message) || '保存失败');
+          S.custom.recordings = data.recordings || []; S.custom.active = data.active || data.recording.id;
+          S.voice = 'custom:' + data.recording.id; try { localStorage.setItem(KEYS.voice, S.voice); } catch { /* ignore */ }
+          if (el.voiceName) el.voiceName.value = '';
+          resetRecState(); rebuildVoiceSelect(); renderRecordings();
+          const ready = S.custom.ready || {};
+          recSetStatus(`已保存「${data.recording.name}」（${wav.seconds.toFixed(1)} 秒）并选用` + (ready.python && ready.model && ready.worker ? '，说句话试试～' : '；但本机克隆引擎未就绪，播报会先用默认音色。'));
+        } catch (e) { resetRecState(); recSetStatus('录音没保存成功：' + shortErr(e)); }
+        finally { updateRecRecAfter(rec); }
+      }
+      function updateRecRecAfter(rec) { if (S.rec === rec) resetRecState(); updateRecUI(); }
+      async function deleteRecording(id) {
+        try { const data = await postJSON(API + '/voice/delete', { id }); if (!data || !data.ok) throw new Error(data && data.message || '删除失败'); S.custom.recordings = data.recordings || []; S.custom.active = data.active || 'default'; if (S.voice === 'custom:' + id) { S.voice = TTS_FALLBACK; try { localStorage.setItem(KEYS.voice, S.voice); } catch { /* ignore */ } } rebuildVoiceSelect(); renderRecordings(); recSetStatus('已删除这个音色。'); }
+        catch (e) { recSetStatus('删除失败：' + shortErr(e)); }
+      }
+      function previewRecording(id) {
+        try { if (S.previewAudio) { S.previewAudio.pause(); S.previewAudio = null; } const a = new Audio(API + '/voice/audio?id=' + encodeURIComponent(id)); a.volume = Math.max(0, Math.min(1, S.volume)); S.previewAudio = a; a.onended = () => { if (S.previewAudio === a) S.previewAudio = null; }; a.play().catch((e) => recSetStatus('试听失败：' + shortErr(e))); } catch (e) { recSetStatus('试听失败：' + shortErr(e)); }
+      }
+      function renderRecordings() {
+        if (!el.recList) return; el.recList.textContent = '';
+        for (const rec of S.custom.recordings || []) {
+          const row = document.createElement('div'); row.className = 'recItem';
+          const nm = document.createElement('span'); nm.className = 'recName'; nm.textContent = '🎤 ' + rec.name + ' · ' + Number(rec.seconds || 0).toFixed(1) + '秒'; nm.title = rec.name;
+          const play = document.createElement('button'); play.type = 'button'; play.textContent = '试听'; play.addEventListener('click', () => previewRecording(rec.id));
+          const del = document.createElement('button'); del.type = 'button'; del.textContent = '删除'; del.addEventListener('click', () => deleteRecording(rec.id));
+          row.appendChild(nm); row.appendChild(play); row.appendChild(del); el.recList.appendChild(row);
+        }
+      }
+      function rebuildVoiceSelect() {
+        if (!el.voiceSel) return;
+        const frag = document.createDocumentFragment();
+        const custom = S.custom.recordings || [];
+        if (custom.length) {
+          const og = document.createElement('optgroup'); og.label = '我的音色（本机克隆）';
+          for (const rec of custom) { const o = document.createElement('option'); o.value = 'custom:' + rec.id; o.textContent = rec.name + '（' + Number(rec.seconds || 0).toFixed(1) + 's · 本机）'; og.appendChild(o); }
+          frag.appendChild(og);
+        }
+        const og2 = document.createElement('optgroup'); og2.label = '内置音色（云端）';
+        for (const v of S.edgeVoices || []) { const o = document.createElement('option'); o.value = v.id; o.textContent = v.label; og2.appendChild(o); }
+        frag.appendChild(og2);
+        el.voiceSel.textContent = ''; el.voiceSel.appendChild(frag);
+        let ok = false; for (const o of el.voiceSel.options) if (o.value === S.voice) ok = true;
+        if (!ok) { S.voice = TTS_FALLBACK; try { localStorage.setItem(KEYS.voice, S.voice); } catch { /* ignore */ } }
+        try { el.voiceSel.value = S.voice; } catch { /* ignore */ }
+      }
+      async function loadVoicePanel() {
+        S.edgeVoices = [{ id: TTS_FALLBACK, label: '晓伊（活泼女声 · 云端）' }];
+        try {
+          const data = await getJSON(PET + '/voice/voices');
+          if (data && data.ok && Array.isArray(data.providers)) {
+            const list = [];
+            for (const p of data.providers) for (const v of (p.voices || [])) list.push({ id: v.id, label: p.name + ' · ' + v.name + (v.tag ? '（' + v.tag + '）' : '') });
+            if (list.length) { let hasFallback = false; for (const v of list) if (v.id === TTS_FALLBACK) hasFallback = true; S.edgeVoices = hasFallback ? list : [{ id: TTS_FALLBACK, label: '晓伊（活泼女声 · 云端）' }, ...list]; }
+          }
+        } catch { /* keep fallback */ }
+        try {
+          const data = await getJSON(API + '/voice');
+          if (data && data.ok) { S.custom.recordings = data.recordings || []; S.custom.active = data.active || 'default'; S.custom.ready = data.ready || {}; renderRecordings(); const ready = data.ready || {}; const ok = ready.python && ready.model && ready.worker; recSetStatus(ok ? '已就绪 · 用 3–8 秒自然说话，录音只保存在这台电脑。' : '可先录入保存；本机克隆引擎尚未就绪（缺少 Python 环境或模型）。'); }
+        } catch { /* host older or offline */ }
+        rebuildVoiceSelect();
+      }
+      if (el.recVoiceBtn) el.recVoiceBtn.addEventListener('click', () => { if (S.rec.state === 'idle') startVoiceRecording(); });
+      if (el.recStopBtn) el.recStopBtn.addEventListener('click', () => { stopVoiceRecording(); });
+      updateRecUI();
 
       function isGreetingRest(rest) {
         if (!rest) return true;
@@ -755,13 +994,14 @@ window.__ModuleLoader__.load({
         S.busy = true; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
         addLog('user', cmd); setPhase('thinking');
         let r;
-        try { r = await postJSON(API + '/command', { text: cmd }); }
+        try { r = await postJSON(API + '/command', { text: cmd, freshSession: S.wakeFresh !== false }); }
         catch (e) { S.busy = false; addLog('system', '连接 DSH 失败：' + shortErr(e)); await speak('哎呀，我没有连上 DSH，待会儿再试试吧。'); return; }
         if (!r || !r.ok) {
           S.busy = false; const m = (r && r.message) || 'DSH 没有接受这条指令';
           if (r && r.code === 'busy') { await speak(m); return; }
           addLog('system', m); await speak('哎呀，出了点问题：' + m); return;
         }
+        S.wakeFresh = false;
         const jobId = r.jobId; S.jobId = jobId;
         let needsAnnounced = false, netErrors = 0;
         try {
@@ -826,11 +1066,12 @@ window.__ModuleLoader__.load({
         if (opts.fromVoice) { S.recognizing = false; }
         if (S.speaking || S.recognizing) return;
         if (S.awake && isStopNorm(norm)) {
-          S.awake = false; updateHeard('听到：' + text);
+          S.awake = false; S.wakeFresh = true; updateHeard('听到：' + text);
           await speak(pick(SLEEP_LINES)); return;
         }
         const hit = findWake(norm);
         if (hit) {
+          S.wakeFresh = true;
           if (isGreetingRest(hit.rest)) {
             S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
             updateHeard('听到：' + text);
@@ -839,15 +1080,15 @@ window.__ModuleLoader__.load({
           const petIntent = matchPetIntent(hit.rest);
           S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
           if (petIntent) { updateHeard('听到：' + hit.rest); await handlePetIntent(petIntent, hit.rest); return; }
-          if (isStopNorm(hit.rest)) { S.awake = false; updateHeard('听到：' + text); await speak(pick(SLEEP_LINES)); return; }
+          if (isStopNorm(hit.rest)) { S.awake = false; S.wakeFresh = true; updateHeard('听到：' + text); await speak(pick(SLEEP_LINES)); return; }
           updateHeard('听到：' + hit.rest);
           await handleCommand(hit.rest); return;
         }
         if (!S.awake) return;
         const petIntent = matchPetIntent(norm);
         if (petIntent) { S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS; await handlePetIntent(petIntent, String(text).trim()); return; }
-        if (isStopNorm(norm)) { S.awake = false; await speak(pick(SLEEP_LINES)); return; }
-        if (isCancelNorm(norm)) { S.awake = false; await speak('好～那我先休息了，需要我再喊「大肥鱼」。'); return; }
+        if (isStopNorm(norm)) { S.awake = false; S.wakeFresh = true; await speak(pick(SLEEP_LINES)); return; }
+        if (isCancelNorm(norm)) { S.awake = false; S.wakeFresh = true; await speak('好～那我先休息了，需要我再喊「大肥鱼」。'); return; }
         updateHeard('听到：' + text);
         await handleCommand(String(text).trim());
       }
@@ -1042,27 +1283,35 @@ window.__ModuleLoader__.load({
       el.minBtn.addEventListener('click', () => { S.panelOpen = false; el.panel.classList.remove('open'); });
       el.toggleBtn.addEventListener('click', async () => { if (!S.enabled) { ensureLipEngine(); } if (S.enabled) { disableVoice(); } else { el.toggleBtn.disabled = true; try { await enableVoice(true); } finally { el.toggleBtn.disabled = false; } } });
       el.typeForm.addEventListener('submit', (ev) => { ev.preventDefault(); const v = (el.typeInput.value || '').trim(); if (!v) return; el.typeInput.value = ''; updateHeard('输入：' + v); ensureLipEngine(); routeUtterance(v, { typed: true }).catch((e) => addLog('system', shortErr(e))); });
-      el.voiceSel.addEventListener('change', () => { S.voice = el.voiceSel.value || TTS_FALLBACK; try { localStorage.setItem(KEYS.voice, S.voice); } catch { /* ignore */ } });
+      el.voiceSel.addEventListener('change', () => { S.voice = el.voiceSel.value || TTS_FALLBACK; try { localStorage.setItem(KEYS.voice, S.voice); } catch { /* ignore */ } if (S.voice.startsWith('custom:')) showHint('已选择本机克隆音色：首次播报要先在本机合成，可能要等几秒。', false, 4200); });
       el.sensRange.addEventListener('input', () => { const v = parseFloat(el.sensRange.value); if (Number.isFinite(v)) { S.sens = v; try { localStorage.setItem(KEYS.sens, String(v)); } catch { /* ignore */ } } });
       if (el.stopBtn) el.stopBtn.addEventListener('click', () => { if (stopSpeaking()) showHint('已打断播报；后台任务不受影响，完成后结果仍会留在记录里。', false, 2600); });
       if (el.volRange) el.volRange.addEventListener('input', () => { const v = parseFloat(el.volRange.value); if (Number.isFinite(v)) { S.volume = Math.min(1, Math.max(0, v)); if (el.volVal) el.volVal.textContent = Math.round(S.volume * 100) + '%'; try { localStorage.setItem(KEYS.volume, String(S.volume)); } catch { /* ignore */ } } });
+      if (el.avatarStyleSel) el.avatarStyleSel.addEventListener('change', () => { S.avatarStyle = el.avatarStyleSel.value === 'icon' ? 'icon' : 'character'; try { localStorage.setItem(KEYS.avatarStyle, S.avatarStyle); } catch { /* ignore */ } if (el.orb) el.orb.classList.toggle('style-icon', S.avatarStyle === 'icon'); });
+      async function loadWorkspaceSettings() {
+        if (!el.workspaceName) return;
+        try { const r = await getJSON(API + '/settings'); if (r && r.ok) { el.workspaceName.value = r.workspaceTitle || '大肥鱼'; if (el.workspaceNote) el.workspaceNote.textContent = '当前工作区：「' + (r.workspaceTitle || '大肥鱼') + '」。每次唤醒都会在这里新建一个普通会话，历史可在侧栏回看。'; } } catch { /* host 可能尚未重载 */ }
+      }
+      async function saveWorkspaceSettings() {
+        if (!el.workspaceName || !el.saveWorkspaceBtn) return;
+        const title = String(el.workspaceName.value || '').trim();
+        if (!title) { showHint('工作区名字不能为空，例如「大肥鱼」。', true); return; }
+        el.saveWorkspaceBtn.disabled = true;
+        try {
+          const r = await postJSON(API + '/settings', { workspaceTitle: title });
+          if (!r || !r.ok) { showHint((r && r.message) || '保存工作区名字失败', true); return; }
+          el.workspaceName.value = r.workspaceTitle;
+          if (el.workspaceNote) el.workspaceNote.textContent = '当前工作区：「' + r.workspaceTitle + '」。每次唤醒都会在这里新建一个普通会话，历史可在侧栏回看。';
+          addLog('system', '语音工作区已设为「' + r.workspaceTitle + '」，之后每次唤醒都会新建会话。');
+        } catch (e) { showHint('保存工作区失败：' + shortErr(e), true); } finally { el.saveWorkspaceBtn.disabled = false; }
+      }
+      if (el.saveWorkspaceBtn) el.saveWorkspaceBtn.addEventListener('click', () => { saveWorkspaceSettings().catch(() => {}); });
+      if (el.workspaceName) el.workspaceName.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveWorkspaceSettings().catch(() => {}); } });
+      loadWorkspaceSettings();
       const onKeyDown = (ev) => { if (ev.key === 'Escape' && S.speaking) { if (stopSpeaking()) showHint('已打断播报；后台任务不受影响。', false, 2200); } };
       document.addEventListener('keydown', onKeyDown, true);
 
-      (async () => {
-        try {
-          const data = await getJSON(PET + '/voice/voices');
-          if (data && data.ok && Array.isArray(data.providers)) {
-            const frag = document.createDocumentFragment(); let matched = false;
-            for (const p of data.providers) for (const v of (p.voices || [])) {
-              const o = document.createElement('option'); o.value = v.id; o.textContent = p.name + ' · ' + v.name + (v.tag ? '（' + v.tag + '）' : '');
-              if (v.id === S.voice) matched = true; frag.appendChild(o);
-            }
-            if (frag.childNodes.length) { el.voiceSel.textContent = ''; el.voiceSel.appendChild(frag); }
-            if (matched) el.voiceSel.value = S.voice; else { S.voice = el.voiceSel.value || TTS_FALLBACK; }
-          }
-        } catch { /* keep fallback option */ }
-      })();
+      loadVoicePanel().catch(() => {});
 
       S.raf = requestAnimationFrame(renderLoop);
 
@@ -1082,6 +1331,9 @@ window.__ModuleLoader__.load({
         if (S.petLockId) { const lk = S.petLockId; S.petLockId = null; try { fetch(`${PET}/lock/release?pet=${encodeURIComponent(PET_ID)}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lockId: lk }), keepalive: true }); } catch { /* ignore */ } }
         if (S.jobId) { try { const id = S.jobId; fetch(API + '/cancel', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobId: id }), keepalive: true }); } catch { /* ignore */ } }
         S.enabled = false; S.jobId = null;
+        try { resetRecState(); } catch { /* ignore */ }
+        try { if (S.previewAudio) { S.previewAudio.pause(); S.previewAudio = null; } } catch { /* ignore */ }
+        try { if (S.hostCleanupOrbEvents) { /* already cleaned above */ } } catch { /* ignore */ }
         stopMic();
         try { if (S.lip && S.lip.ac) S.lip.ac.close(); } catch { /* ignore */ }
         try { if (S.lip) { S.lip.ac = null; S.lip.analyser = null; S.lip.src = null; } } catch { /* ignore */ }
