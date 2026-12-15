@@ -19,15 +19,16 @@ window.__ModuleLoader__.load({
     const WAKE_LINES = ['哎，我在呢！有什么事吩咐呀？', '来啦来啦，大肥鱼报到！', '嗯？叫我呀，说吧，要我做什么？', '在的在的，你说吧！'];
     const SLEEP_LINES = ['好嘞，那我先歇着啦，有事再喊我～', '行，我先睡啦，需要我的时候叫一声“大肥鱼”就行。'];
     const ACK_LINES = ['好嘞，我这就去办！', '收到，马上安排～', '交给我吧，稍等一下。'];
-    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1', avatarStyle: 'bigfishVoice.avatarStyle.v1' };
+    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1' };
     const AWAKE_MS = 30000;
-    const ORB_SIZE = 72;       // 悬浮图标直径（含描边）
+    const ORB_SIZE = 72;       // 悬浮图标边长
     const ORB_EDGE = 6;        // 图标与视口边缘的最小留白
     const BIGFISH_VERSION = __BIGFISH_VERSION__;
-    // 鲸鱼女仆形象在构建时由 assets/mascot.svg、assets/orb.svg 内联进来（见 scripts/build.mjs）
+    // 角色立绘、悬浮头像与睡觉动画在构建时内联（见 scripts/build.mjs）。
+    // 睡觉直接使用 dsh-pet 的原生「睡觉-循环」动画，而不是另画一张睡觉图。
     const MASCOT_SVG = __BIGFISH_MASCOT_SVG__;
     const MASCOT_ORB_SVG = __BIGFISH_ORB_SVG__;
-    const SLEEPING_SVG = __BIGFISH_SLEEP_SVG__;
+    const SLEEP_VIDEO_URL = 'data:video/webm;base64,__BIGFISH_SLEEP_VIDEO_B64__';
 
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
     const delay = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -172,20 +173,20 @@ window.__ModuleLoader__.load({
   .orb.speaking { box-shadow: 0 0 0 4px rgba(236,72,153,.18), 0 12px 28px rgba(61,86,230,.44); }
   .orb.listening { box-shadow: 0 0 0 4px rgba(34,197,94,.18), 0 12px 28px rgba(61,86,230,.44); }
 
-  .panel { right: auto; bottom: auto; left: 0; top: 0; width: 356px; padding: 14px 14px 12px; max-height: calc(100vh - 112px); overflow-y: auto; scrollbar-width: thin; }
+  .panel { right: auto; bottom: auto; left: 0; top: 0; width: 356px; height: 678px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); padding: 14px 14px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; box-sizing: border-box; }
   .hero { position: relative; height: 212px; margin-bottom: 10px; border-radius: 18px; overflow: hidden; border: 1px solid rgba(120,145,255,.26); background: radial-gradient(120% 130% at 24% 8%, #ffffff 0%, #edf5ff 36%, #dee8ff 68%, #cfdcff 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 8px 20px rgba(82,109,235,.12); }
   .hero::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle at 14% 22%, rgba(255,255,255,.95) 0 3px, transparent 4px), radial-gradient(circle at 21% 66%, rgba(255,255,255,.76) 0 5px, transparent 6px), radial-gradient(circle at 86% 24%, rgba(255,255,255,.85) 0 4px, transparent 5px), radial-gradient(circle at 78% 72%, rgba(255,255,255,.7) 0 2.5px, transparent 3.5px), radial-gradient(circle at 66% 15%, rgba(143,240,255,.7) 0 3px, transparent 4px), radial-gradient(circle at 30% 12%, rgba(255,229,122,.75) 0 2.5px, transparent 3.5px); opacity: .95; }
   .hero::after { content: ''; position: absolute; left: 50%; bottom: -42px; width: 250px; height: 86px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(255,255,255,.95), rgba(255,255,255,0)); pointer-events: none; }
   .hero .stage { position: absolute; left: 50%; bottom: -18px; width: 234px; height: 234px; transform: translateX(-50%); pointer-events: none; z-index: 1; filter: drop-shadow(0 9px 14px rgba(38,64,170,.2)); }
-  .hero .stage.sleepStage { display: none; width: 292px; height: 190px; bottom: 5px; filter: drop-shadow(0 8px 12px rgba(38,64,170,.17)); }
+  .hero .stage.sleepStage { display: none; left: 0; bottom: auto; width: 100%; height: 100%; transform: none; filter: none; }
   .wrap.mood-sleep .hero .stage:not(.sleepStage) { display: none; }
   .wrap.mood-sleep .hero .stage.sleepStage { display: block; }
   .wrap.mood-sleep .hero .liveBubble { display: none; }
-  .orbIcon { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; pointer-events: none; }
-  .orbIcon svg { width: 48px; height: 48px; display: block; filter: drop-shadow(0 2px 3px rgba(20,35,120,.28)); }
-  .orb.style-icon .orbArt { background: radial-gradient(circle at 34% 25%, #8aa9ff 0%, #506ff5 48%, #334ed0 100%); }
-  .orb.style-icon .orbArt > svg { display: none; }
-  .orb.style-icon .orbIcon { display: flex; }
+  .wrap.mood-sleep .hero { height: 244px; }
+  /* 原样嵌入 dsh-pet 的「睡觉-循环」：640×360 透明 WebM，只裁掉四周留白；整段呼吸与 Zzz 都在舞台内。 */
+  .bf-sleep-video { position: absolute; left: 50%; bottom: -15px; width: 500px; height: auto; aspect-ratio: 16 / 9; transform: translateX(-50%); display: block; object-fit: contain; pointer-events: none; background: transparent; }
+  /* 睡觉时 Zzz 从头顶左侧升起，把状态胶囊挪到右上角，避免盖住动画。 */
+  .wrap.mood-sleep .heroTag { left: auto; right: 11px; }
   .wsBox { margin-top: 8px; padding: 8px; border-radius: 11px; background: #f3f6ff; border: 1px solid #e0e8ff; }
   .wsBox .settingRow { margin-top: 0; }
   .settingRow .textInput { flex: 1; min-width: 0; border: 1px solid #dbe1f5; border-radius: 8px; padding: 4px 7px; font-size: 12px; background: #fff; color: #263156; font-family: inherit; }
@@ -205,17 +206,17 @@ window.__ModuleLoader__.load({
   .version a { color: #6b7dc2; text-decoration: none; }
 </style>
 <div class="wrap">
-  <section class="panel open" id="panel" role="dialog" aria-label="大肥鱼语音助手">
+  <section class="panel" id="panel" role="dialog" aria-label="大肥鱼语音助手">
     <header>
       <div class="brand">
-        <div class="logo">${WHALE_SVG}</div>
+        <div class="logo" data-bigfish-mark="true">${WHALE_SVG}</div>
         <div><div class="title">大肥鱼语音助手</div><div class="sub">鲸鱼少女 · 语音唤醒 · DSH 执行 · 桌宠播报</div></div>
       </div>
       <button class="icon-btn" id="minBtn" title="收起面板" aria-label="收起面板">×</button>
     </header>
     <div class="hero" id="hero" aria-label="大肥鱼形象舞台">
       <div class="stage" id="stage">${MASCOT_SVG}</div>
-      <div class="stage sleepStage" id="sleepStage">${SLEEPING_SVG}</div>
+      <div class="stage sleepStage" id="sleepStage" aria-hidden="true"><video class="bf-sleep-video" id="sleepVideo" src="${SLEEP_VIDEO_URL}" autoplay muted loop playsinline preload="auto"></video></div>
       <div class="heroTag sleep" id="heroTag"><i></i><span id="moodText">大肥鱼 · 待机中</span></div>
       <div class="liveBubble" id="liveBubble" aria-hidden="true"></div>
     </div>
@@ -229,10 +230,9 @@ window.__ModuleLoader__.load({
     <details class="settings">
       <summary>音色与灵敏度</summary>
       <div class="settingRow"><label for="volRange">播报音量</label><input id="volRange" type="range" min="0" max="1" step="0.05" value="1"><span id="volVal" style="width:36px;text-align:right;flex:none">100%</span></div>
-      <div class="settingRow"><label for="avatarStyleSel">悬浮头像</label><select id="avatarStyleSel"><option value="character">角色头像</option><option value="icon">鲸鱼图标</option></select></div>
       <div class="settingRow"><label for="voiceSel">播报音色</label><select id="voiceSel"><option value="edge/zh-CN-XiaoyiNeural">晓伊（活泼女声）</option></select></div>
       <div class="voiceBox" id="voiceBox">
-        <div class="recRow"><button type="button" class="miniBtn" id="recVoiceBtn">🎙 录入我的音色</button><span class="recStatus" id="recStatus">用 3–8 秒自然说几句话，录音只保存在这台电脑。</span></div>
+        <div class="recRow"><button type="button" class="miniBtn" id="recVoiceBtn">🎙 录入我的音色</button><button type="button" class="miniBtn" id="importVoiceBtn">📂 导入音频</button><input type="file" id="voiceFileInput" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac,.webm" hidden><span class="recStatus" id="recStatus">录 3–8 秒自然说话，或导入 WAV / MP3 / M4A / OGG / FLAC（2–20 秒）；录音只保存在这台电脑。</span></div>
         <div class="recLive" id="recLive" hidden><span class="recDot"></span><span id="recTime">0.0 秒</span><span>正在听你说话…</span></div>
         <div class="recSave" id="recSave" hidden><input id="voiceName" maxlength="24" placeholder="给音色起个名字，如：我的声音" aria-label="音色名称"><button type="button" class="miniBtn" id="recStopBtn">停止并保存</button></div>
         <div class="recList" id="recList"></div>
@@ -243,12 +243,12 @@ window.__ModuleLoader__.load({
     <div class="hint" id="hint">需保持本页面打开并允许麦克风；结果会显示在桌宠气泡里并由语音念出来。</div>
     <div class="version">BigFish Voice v${BIGFISH_VERSION} · 鲸鱼女仆形象 · 悬浮图标可拖动</div>
   </section>
-  <button class="orb" id="orb" title="大肥鱼语音助手（拖动移动 · 点击展开/收起）" aria-label="大肥鱼语音助手，可拖动移动，点击展开或收起"><span class="orbArt">${MASCOT_ORB_SVG}<span class="orbIcon" aria-hidden="true">${WHALE_SVG}</span></span><span class="ring"></span><span class="badge"></span></button>
+  <button class="orb" id="orb" title="大肥鱼语音助手（拖动移动 · 点击展开/收起）" aria-label="大肥鱼语音助手，可拖动移动，点击展开或收起"><span class="orbArt">${MASCOT_ORB_SVG}</span><span class="ring"></span><span class="badge"></span></button>
 </div>`;
 
       document.body.appendChild(host);
       const $ = (id) => shadow.getElementById(id);
-      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), avatarStyleSel: $('avatarStyleSel'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn') };
+      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn') };
 
       const savedSens = parseFloat(localStorage.getItem(KEYS.sens) || '1');
       const savedVol = parseFloat(localStorage.getItem(KEYS.volume) || '1');
@@ -260,35 +260,50 @@ window.__ModuleLoader__.load({
         sens: Number.isFinite(savedSens) && savedSens > 0.2 ? Math.min(2, Math.max(0.6, savedSens)) : 1,
         volume: Number.isFinite(savedVol) ? Math.min(1, Math.max(0, savedVol)) : 1,
         speakSeq: 0, stopAudio: null, petBusy: false, petLockId: null,
-        panelOpen: true, logs: [], hintTimer: null, audio: null, audioUrl: null,
+        panelOpen: false, logs: [], hintTimer: null, audio: null, audioUrl: null,
         talk: 0, talkMood: '', liveTimer: null, liveUntil: 0,
         orbPos: { x: 0, y: 0 }, orbDragging: false, wakeFresh: true,
-        avatarStyle: (() => { try { return localStorage.getItem(KEYS.avatarStyle) === 'icon' ? 'icon' : 'character'; } catch { return 'character'; } })(),
-        rec: { state: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, seconds: 0 },
+        rec: { state: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, seconds: 0 }, importing: false,
         custom: { ready: {}, recordings: [], active: 'default' },
         lip: { ac: null, analyser: null, buf: null, freq: null, src: null, playing: false },
         disposed: false, raf: 0, timers: new Set(),
       };
       if (el.sensRange) el.sensRange.value = String(S.sens);
-      if (el.avatarStyleSel) el.avatarStyleSel.value = S.avatarStyle;
       try { if (el.voiceSel) el.voiceSel.value = S.voice; } catch { /* ignore */ }
       try { if (el.volRange) el.volRange.value = String(S.volume); if (el.volVal) el.volVal.textContent = Math.round(S.volume * 100) + '%'; } catch { /* ignore */ }
 
       // ================= 可拖动悬浮图标 =================
       // 图标在视口内自由拖动；位置写入 localStorage，下次打开还在原地。面板像小尾巴一样贴着图标，自动避开屏幕边缘。
-      let orbDrag = null, orbDragHandledAt = 0, panelRO = null;
+      let orbDrag = null, orbDragHandledAt = 0;
+      // 固定尺寸面板始终以固定偏移贴在悬浮图标左侧，二者组成一个刚性整体：
+      // 图标在面板右下角外侧；拖动时两者使用同一坐标系、位移完全相同，不翻面、不重新吸附、不改宽高。
+      const PANEL_W = 356, PANEL_H = 678, PANEL_GAP = 12, PANEL_MARGIN = 12;
       const viewportInfo = () => ({
         w: Math.max(ORB_SIZE + ORB_EDGE * 2, window.innerWidth || document.documentElement.clientWidth || 1280),
         h: Math.max(ORB_SIZE + ORB_EDGE * 2, window.innerHeight || document.documentElement.clientHeight || 860),
       });
-      function clampOrbPos(x, y) {
+      function panelMetrics() {
         const vp = viewportInfo();
-        const w = (el.orb && el.orb.offsetWidth) || ORB_SIZE;
-        const h = (el.orb && el.orb.offsetHeight) || ORB_SIZE;
-        return {
-          x: Math.round(Math.min(Math.max(ORB_EDGE, x), vp.w - w - ORB_EDGE)),
-          y: Math.round(Math.min(Math.max(ORB_EDGE, y), vp.h - h - ORB_EDGE)),
-        };
+        // 常规桌面：恒定 356×678；只有视口本身比面板更小时才整体等比缩减可用高度，仍保持固定不随内容变化。
+        const pw = Math.max(240, Math.min(PANEL_W, vp.w - PANEL_MARGIN * 2));
+        const ph = Math.min(PANEL_H, Math.max(200, vp.h - PANEL_MARGIN * 2 - PANEL_GAP - ORB_SIZE));
+        return { vp, pw, ph, relLeft: ORB_SIZE - pw, relTop: -PANEL_GAP - ph };
+      }
+      function clampOrbPos(x, y, withPanel = S.panelOpen) {
+        const vp = viewportInfo();
+        let minX = ORB_EDGE, maxX = vp.w - ORB_SIZE - ORB_EDGE;
+        let minY = ORB_EDGE, maxY = vp.h - ORB_SIZE - ORB_EDGE;
+        if (withPanel) {
+          // 面板打开时约束的是「面板+图标」这个整体，保证整体不出屏，同时相对位置永远不变。
+          const m = panelMetrics();
+          minX = PANEL_MARGIN - m.relLeft;          // 面板左缘 >= 边距
+          maxX = vp.w - PANEL_MARGIN - ORB_SIZE;    // 图标右缘 <= 视口-边距
+          minY = PANEL_MARGIN - m.relTop;           // 面板上缘 >= 边距
+          maxY = vp.h - PANEL_MARGIN - ORB_SIZE;    // 图标下缘 <= 视口-边距
+        }
+        const cx = Math.min(Math.max(x, minX), Math.max(minX, maxX));
+        const cy = Math.min(Math.max(y, minY), Math.max(minY, maxY));
+        return { x: Math.round(cx), y: Math.round(cy) };
       }
       function readSavedOrbPos() {
         try {
@@ -300,28 +315,14 @@ window.__ModuleLoader__.load({
       function saveOrbPos() { try { localStorage.setItem(KEYS.orbPos, JSON.stringify({ x: S.orbPos.x, y: S.orbPos.y })); } catch { /* ignore */ } }
       function layoutPanel() {
         if (!el.panel || !S.panelOpen) return;
-        const vp = viewportInfo(), gap = 12, margin = 12;
-        const pw = el.panel.offsetWidth || Math.min(356, vp.w - 28);
-        // scrollHeight 是完整内容高度，不会被上一次拖动时临时收紧的 max-height 误导
-        const ph = Math.min(Math.max(1, el.panel.scrollHeight || el.panel.offsetHeight || 520), Math.max(120, vp.h - margin * 2));
-        // 优先和图标右缘对齐；靠左边时往右推，靠右边时往左推
-        let left = S.orbPos.x + ORB_SIZE - pw;
-        left = Math.max(margin, Math.min(left, vp.w - margin - pw));
-        // 默认在图标正上方；上方放不下时改到下方；上下都不够时选空间更大的一侧并让面板内部滚动
-        const aboveTop = S.orbPos.y - gap - ph, belowTop = S.orbPos.y + ORB_SIZE + gap;
-        let top, maxH = '';
-        if (aboveTop >= margin) top = aboveTop;
-        else if (belowTop + ph <= vp.h - margin) top = belowTop;
-        else {
-          const aboveSpace = S.orbPos.y - gap - margin, belowSpace = vp.h - margin - belowTop;
-          if (aboveSpace >= belowSpace) { maxH = Math.max(90, aboveSpace); top = S.orbPos.y - gap - Math.min(ph, maxH); }
-          else { maxH = Math.max(90, belowSpace); top = belowTop; }
-        }
-        const shownH = maxH ? Math.min(ph, maxH) : ph;
-        top = Math.max(margin, Math.min(top, vp.h - margin - shownH));
-        el.panel.style.maxHeight = maxH ? Math.floor(maxH) + 'px' : '';
-        el.panel.style.left = Math.round(left - S.orbPos.x) + 'px';
-        el.panel.style.top = Math.round(top - S.orbPos.y) + 'px';
+        const m = panelMetrics();
+        // 关键：位置/尺寸只依赖固定常量与视口，不读取 scrollHeight/内容，也不随状态变化。
+        el.panel.style.width = Math.round(m.pw) + 'px';
+        el.panel.style.height = Math.round(m.ph) + 'px';
+        el.panel.style.maxWidth = 'none';
+        el.panel.style.maxHeight = 'none';
+        el.panel.style.left = Math.round(m.relLeft) + 'px';
+        el.panel.style.top = Math.round(m.relTop) + 'px';
         el.panel.style.right = 'auto'; el.panel.style.bottom = 'auto';
       }
       function applyOrbPos(persist = false) {
@@ -333,20 +334,19 @@ window.__ModuleLoader__.load({
       {
         const vp = viewportInfo();
         const saved = readSavedOrbPos();
-        // 默认位置沿用旧版：右下角，离右边 20px、离底边 86px
-        S.orbPos = clampOrbPos(saved ? saved.x : vp.w - 20 - ORB_SIZE, saved ? saved.y : vp.h - 86 - ORB_SIZE);
+        // 默认位置沿用旧版：右下角，离右边 20px、离底边 86px。面板未点击前不显示。
+        S.orbPos = clampOrbPos(saved ? saved.x : vp.w - 20 - ORB_SIZE, saved ? saved.y : vp.h - 86 - ORB_SIZE, false);
         applyOrbPos();
         const onViewportChange = () => applyOrbPos(true);
         window.addEventListener('resize', onViewportChange);
-        if (typeof ResizeObserver === 'function' && el.panel) { panelRO = new ResizeObserver(() => { if (!orbDrag) layoutPanel(); }); panelRO.observe(el.panel); }
-        el.hostCleanupDrag = () => { window.removeEventListener('resize', onViewportChange); try { if (panelRO) panelRO.disconnect(); } catch { /* ignore */ } };
+        el.hostCleanupDrag = () => { window.removeEventListener('resize', onViewportChange); };
       }
 
       let ac = null, mediaStream = null, sourceNode = null, procNode = null, sinkNode = null;
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, speaking: S.speaking, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging });
+      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, speaking: S.speaking, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -445,7 +445,7 @@ window.__ModuleLoader__.load({
         if (el.dot) el.dot.className = 'dot ' + cls;
         if (el.awakeTag) el.awakeTag.classList.toggle('show', S.awake && S.enabled);
         if (el.orb) {
-          const oc = 'orb ' + cls + (S.capturing && !S.speaking ? ' listening' : '') + (S.speaking ? ' speaking' : '') + (S.busy && !S.speaking ? ' thinking' : '') + (S.awake && S.phase === 'standby' && !S.capturing ? ' live' : '') + (S.orbDragging ? ' dragging' : '') + (S.avatarStyle === 'icon' ? ' style-icon' : '');
+          const oc = 'orb ' + cls + (S.capturing && !S.speaking ? ' listening' : '') + (S.speaking ? ' speaking' : '') + (S.busy && !S.speaking ? ' thinking' : '') + (S.awake && S.phase === 'standby' && !S.capturing ? ' live' : '') + (S.orbDragging ? ' dragging' : '');
           if (el.orb.className !== oc) el.orb.className = oc;
         }
         if (el.meterFill) {
@@ -466,6 +466,15 @@ window.__ModuleLoader__.load({
             S.talkMood = mood;
             for (const svg of [el.stageSvg, el.orbSvg]) { if (svg) svg.dataset.mood = mood; }
             if (el.wrap) el.wrap.classList.toggle('mood-sleep', mood === 'sleep');
+            if (el.sleepVideo) {
+              if (mood === 'sleep') {
+                try { el.sleepVideo.currentTime = 0; } catch { /* metadata 尚未就绪时由 autoplay 接管 */ }
+                const playback = el.sleepVideo.play();
+                if (playback && typeof playback.catch === 'function') playback.catch(() => {});
+              } else {
+                el.sleepVideo.pause();
+              }
+            }
             const info = MOOD_INFO[mood] || MOOD_INFO.idle;
             if (el.moodText) el.moodText.textContent = info.label;
             if (el.heroTag) el.heroTag.className = 'heroTag ' + info.cls;
@@ -709,7 +718,8 @@ window.__ModuleLoader__.load({
       function updateRecUI() {
         if (!el.recVoiceBtn) return;
         const st = S.rec.state;
-        el.recVoiceBtn.disabled = st !== 'idle';
+        el.recVoiceBtn.disabled = st !== 'idle' || S.importing;
+        if (el.importVoiceBtn) el.importVoiceBtn.disabled = st !== 'idle' || S.importing;
         if (el.recLive) el.recLive.hidden = st !== 'recording';
         if (el.recSave) el.recSave.hidden = st !== 'recording';
         if (el.recStopBtn) el.recStopBtn.disabled = st !== 'recording';
@@ -750,6 +760,38 @@ window.__ModuleLoader__.load({
         updateRecUI();
         try { if (rec.recorder && rec.recorder.state !== 'inactive') rec.recorder.stop(); else finalizeVoiceRecording(rec); } catch (e) { resetRecState(); updateRecUI(); recSetStatus('停止录音失败：' + shortErr(e)); }
       }
+      async function saveVoiceWav(wav, name) {
+        const data = await postJSON(API + '/voice/recording', { name: String(name || '').trim().slice(0, 24) || ('我的音色 ' + (S.custom.recordings.length + 1)), audio: 'data:audio/wav;base64,' + bytesToBase64(wav.bytes) });
+        if (!data || !data.ok) throw new Error((data && data.message) || '保存失败');
+        S.custom.recordings = data.recordings || []; S.custom.active = data.active || data.recording.id;
+        S.voice = 'custom:' + data.recording.id; try { localStorage.setItem(KEYS.voice, S.voice); } catch { /* ignore */ }
+        if (el.voiceName) el.voiceName.value = '';
+        resetRecState(); rebuildVoiceSelect(); renderRecordings();
+        const ready = S.custom.ready || {};
+        recSetStatus(`已保存「${data.recording.name}」（${wav.seconds.toFixed(1)} 秒）并选用` + (ready.python && ready.model && ready.worker ? '，说句话试试～' : '；但本机克隆引擎未就绪，播报会先用默认音色。'));
+        return data;
+      }
+      function audioBaseName(fileName) {
+        return String(fileName || '').replace(/\.[^.]+$/, '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24) || '导入的音色';
+      }
+      async function importVoiceFile(file) {
+        if (!file || S.rec.state !== 'idle' || S.importing || S.disposed) return;
+        S.importing = true; updateRecUI();
+        const fname = String(file.name || '音频文件').slice(0, 80);
+        recSetStatus(`正在读取「${fname}」并转换成本机音色样本…`);
+        try {
+          if (file.size > 40 * 1024 * 1024) throw new Error('文件超过 40MB，请裁剪到 2–20 秒再导入');
+          if (file.size < 600) throw new Error('音频文件是空的或太小');
+          let wav;
+          try { wav = await blobToWav24k(file); } catch (e) { throw new Error('无法解码这个音频；请使用 WAV / MP3 / M4A / OGG / FLAC 等常见格式'); }
+          if (wav.seconds < 2) throw new Error('有效语音不足 2 秒，请导入 2–20 秒的清晰人声');
+          if (wav.seconds > 20.5) throw new Error('音频超过 20 秒，请先裁剪到 2–20 秒再导入');
+          const name = String(el.voiceName && el.voiceName.value || '').trim().slice(0, 24) || audioBaseName(file.name);
+          const data = await saveVoiceWav(wav, name);
+          recSetStatus(`已从「${fname}」导入「${data.recording.name}」（${wav.seconds.toFixed(1)} 秒）并选用；录音只保存在这台电脑。`);
+        } catch (e) { recSetStatus('导入失败：' + shortErr(e)); }
+        finally { S.importing = false; updateRecUI(); if (el.voiceFileInput) { try { el.voiceFileInput.value = ''; } catch { /* ignore */ } } }
+      }
       async function finalizeVoiceRecording(rec) {
         if (!rec || (S.rec !== rec && S.rec.state !== 'encoding')) return;
         const secs = rec.seconds || ((performance.now() - rec.start) / 1000);
@@ -762,14 +804,7 @@ window.__ModuleLoader__.load({
           if (wav.seconds < 2) throw new Error('有效语音太短，再多说几句吧');
           if (wav.seconds > 20.5) throw new Error('录音超过 20 秒啦');
           const name = String(el.voiceName && el.voiceName.value || '').trim().slice(0, 24) || ('我的音色 ' + (S.custom.recordings.length + 1));
-          const data = await postJSON(API + '/voice/recording', { name, audio: 'data:audio/wav;base64,' + bytesToBase64(wav.bytes) });
-          if (!data || !data.ok) throw new Error((data && data.message) || '保存失败');
-          S.custom.recordings = data.recordings || []; S.custom.active = data.active || data.recording.id;
-          S.voice = 'custom:' + data.recording.id; try { localStorage.setItem(KEYS.voice, S.voice); } catch { /* ignore */ }
-          if (el.voiceName) el.voiceName.value = '';
-          resetRecState(); rebuildVoiceSelect(); renderRecordings();
-          const ready = S.custom.ready || {};
-          recSetStatus(`已保存「${data.recording.name}」（${wav.seconds.toFixed(1)} 秒）并选用` + (ready.python && ready.model && ready.worker ? '，说句话试试～' : '；但本机克隆引擎未就绪，播报会先用默认音色。'));
+          await saveVoiceWav(wav, name);
         } catch (e) { resetRecState(); recSetStatus('录音没保存成功：' + shortErr(e)); }
         finally { updateRecRecAfter(rec); }
       }
@@ -820,11 +855,15 @@ window.__ModuleLoader__.load({
         } catch { /* keep fallback */ }
         try {
           const data = await getJSON(API + '/voice');
-          if (data && data.ok) { S.custom.recordings = data.recordings || []; S.custom.active = data.active || 'default'; S.custom.ready = data.ready || {}; renderRecordings(); const ready = data.ready || {}; const ok = ready.python && ready.model && ready.worker; recSetStatus(ok ? '已就绪 · 用 3–8 秒自然说话，录音只保存在这台电脑。' : '可先录入保存；本机克隆引擎尚未就绪（缺少 Python 环境或模型）。'); }
+          if (data && data.ok) { S.custom.recordings = data.recordings || []; S.custom.active = data.active || 'default'; S.custom.ready = data.ready || {}; renderRecordings(); const ready = data.ready || {}; const ok = ready.python && ready.model && ready.worker; recSetStatus(ok ? '已就绪 · 录 3–8 秒自然说话，或导入 2–20 秒音频（WAV / MP3 / M4A / OGG / FLAC）；录音只保存在这台电脑。' : '可先录入保存；本机克隆引擎尚未就绪（缺少 Python 环境或模型）。'); }
         } catch { /* host older or offline */ }
         rebuildVoiceSelect();
       }
       if (el.recVoiceBtn) el.recVoiceBtn.addEventListener('click', () => { if (S.rec.state === 'idle') startVoiceRecording(); });
+      if (el.importVoiceBtn && el.voiceFileInput) {
+        el.importVoiceBtn.addEventListener('click', () => { if (S.rec.state === 'idle' && !S.importing) { try { el.voiceFileInput.value = ''; } catch { /* ignore */ } el.voiceFileInput.click(); } });
+        el.voiceFileInput.addEventListener('change', () => { const f = el.voiceFileInput.files && el.voiceFileInput.files[0]; if (f) importVoiceFile(f).catch((e) => { S.importing = false; updateRecUI(); recSetStatus('导入失败：' + shortErr(e)); }); });
+      }
       if (el.recStopBtn) el.recStopBtn.addEventListener('click', () => { stopVoiceRecording(); });
       updateRecUI();
 
@@ -1278,7 +1317,14 @@ window.__ModuleLoader__.load({
       el.orb.addEventListener('dragstart', (ev) => ev.preventDefault());
       el.orb.addEventListener('click', (ev) => {
         if (Date.now() - orbDragHandledAt < 350) { ev.preventDefault(); return; }   // 刚刚是在拖动，不切换面板
-        S.panelOpen = !S.panelOpen; el.panel.classList.toggle('open', S.panelOpen); if (S.panelOpen) { ensureLipEngine(); layoutPanel(); }
+        if (S.panelOpen) { S.panelOpen = false; el.panel.classList.remove('open'); return; }
+        // 只有真实点击悬浮图标才会打开；打开时把「面板+图标」整体吸附到最近的可见位置，之后拖动严格同步。
+        S.panelOpen = true;
+        S.orbPos = clampOrbPos(S.orbPos.x, S.orbPos.y, true);
+        applyOrbPos(true);
+        layoutPanel();
+        el.panel.classList.add('open');
+        ensureLipEngine();
       });
       el.minBtn.addEventListener('click', () => { S.panelOpen = false; el.panel.classList.remove('open'); });
       el.toggleBtn.addEventListener('click', async () => { if (!S.enabled) { ensureLipEngine(); } if (S.enabled) { disableVoice(); } else { el.toggleBtn.disabled = true; try { await enableVoice(true); } finally { el.toggleBtn.disabled = false; } } });
@@ -1287,7 +1333,6 @@ window.__ModuleLoader__.load({
       el.sensRange.addEventListener('input', () => { const v = parseFloat(el.sensRange.value); if (Number.isFinite(v)) { S.sens = v; try { localStorage.setItem(KEYS.sens, String(v)); } catch { /* ignore */ } } });
       if (el.stopBtn) el.stopBtn.addEventListener('click', () => { if (stopSpeaking()) showHint('已打断播报；后台任务不受影响，完成后结果仍会留在记录里。', false, 2600); });
       if (el.volRange) el.volRange.addEventListener('input', () => { const v = parseFloat(el.volRange.value); if (Number.isFinite(v)) { S.volume = Math.min(1, Math.max(0, v)); if (el.volVal) el.volVal.textContent = Math.round(S.volume * 100) + '%'; try { localStorage.setItem(KEYS.volume, String(S.volume)); } catch { /* ignore */ } } });
-      if (el.avatarStyleSel) el.avatarStyleSel.addEventListener('change', () => { S.avatarStyle = el.avatarStyleSel.value === 'icon' ? 'icon' : 'character'; try { localStorage.setItem(KEYS.avatarStyle, S.avatarStyle); } catch { /* ignore */ } if (el.orb) el.orb.classList.toggle('style-icon', S.avatarStyle === 'icon'); });
       async function loadWorkspaceSettings() {
         if (!el.workspaceName) return;
         try { const r = await getJSON(API + '/settings'); if (r && r.ok) { el.workspaceName.value = r.workspaceTitle || '大肥鱼'; if (el.workspaceNote) el.workspaceNote.textContent = '当前工作区：「' + (r.workspaceTitle || '大肥鱼') + '」。每次唤醒都会在这里新建一个普通会话，历史可在侧栏回看。'; } } catch { /* host 可能尚未重载 */ }
