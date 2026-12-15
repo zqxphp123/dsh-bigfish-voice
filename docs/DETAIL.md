@@ -77,7 +77,7 @@ waitSliceMs: 20000
   - `speaking` 开口说话（仅大肥鱼自己的 TTS 播放时嘴巴按真实音量原地开合，音符/小爱心飘出；身体不弹跳，嘴不上下位移）。
   - `needs` 等你确认（举起的问号泡泡+星闪）。
   - `error` 委屈出错（滤镜降饱和、眉头八字、蓝色眼泪滑落）。`moodNow()` 在语音未开启时优先用 `sleep`；面板顶部 `#heroTag/#moodText` 显示状态文案（小憩中/待机中/我在听/动脑筋中/说话中 ♪/等你确认/需要帮忙）。
-- **口型**：原参考图无嘴，v0.3 在脸部留白处叠加 SVG 小嘴：非说话状态全部是闭合静止的线条嘴（待机猫嘴、小憩/聆听弯弯小嘴、思考波浪嘴、等你确认的认真小弧、出错下撇），没有任何嘴部 keyframe；`speaking` 时外层深色口腔与内层粉色舌头由 `--bf-talk`（0–1）驱动 `scaleY/scaleX`，以 `412px 497px` 为固定锚点原地张嘴。面板 hero 高 212px、角色舞台 234×234px，完整显示呆毛和全身；悬浮头像 72×72px 带白边、状态色环与小圆点徽标，无状态时淡淡呼吸，聆听/说话时扩散光环、思考时旋转光环。`docs/assets/mascot-states.png` 为六状态静态样张（默认口型按 `--bf-talk` 固定值展示）。
+- **口型**：原参考图无嘴，v0.3 在脸部留白处叠加 SVG 小嘴：非说话状态全部是闭合静止的线条嘴（待机猫嘴、小憩/聆听弯弯小嘴、思考波浪嘴、等你确认的认真小弧、出错下撇），没有任何嘴部 keyframe；`speaking` 时外层深色口腔与内层粉色舌头由 `--bf-talk`（0–1）驱动 `scaleY/scaleX`，以 `412px 497px` 为固定锚点原地张嘴。面板 hero 高 180px（睡眠舞台 188px）、角色舞台 196×196px（睡眠视频宽 386px），完整显示角色与状态特效；悬浮头像 72×72px 带白边、状态色环与小圆点徽标，无状态时淡淡呼吸，聆听/说话时扩散光环、思考时旋转光环。`docs/assets/mascot-states.png` 为六状态静态样张（默认口型按 `--bf-talk` 固定值展示）。
 - **真实口型**：
   1. 首次播放前 `ensureLipEngine()` 创建 `AudioContext + AnalyserNode(fftSize=512)` 并接到 destination。
   2. 每个 `<audio>` 经 `createMediaElementSource` 接到 analyser；`S.lip.playing` 仅在 `audio.play()` Promise 兑现后才置真，只有 `speaking && lip.playing` 才允许非零 `--bf-talk`。TTS 请求/缓冲期间和用户对着麦克风说话时都不驱动口型。

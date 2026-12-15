@@ -125,7 +125,7 @@ window.__ModuleLoader__.load({
   .primary:active { transform: translateY(1px); }
   .primary.on { background: linear-gradient(135deg, #ff8a8a, #ef5350); box-shadow: 0 6px 16px rgba(239,83,80,.28); }
   .primary:disabled { opacity: .65; cursor: default; }
-  .typeRow { display: flex; gap: 6px; margin-top: 8px; }
+  .typeRow { display: flex; gap: 6px; margin-top: 7px; }
   .typeRow input { flex: 1; min-width: 0; border: 1px solid #dbe1f5; border-radius: 10px; padding: 7px 10px; font-size: 12.5px; outline: none; background: #fff; color: #17203d; font-family: inherit; }
   .typeRow input:focus { border-color: #7c93ff; box-shadow: 0 0 0 3px rgba(77,107,254,.12); }
   .send { border: none; border-radius: 10px; padding: 0 13px; background: #e8edff; color: #3346d8; font-weight: 700; font-size: 12.5px; cursor: pointer; font-family: inherit; }
@@ -173,24 +173,24 @@ window.__ModuleLoader__.load({
   .orb.speaking { box-shadow: 0 0 0 4px rgba(236,72,153,.18), 0 12px 28px rgba(61,86,230,.44); }
   .orb.listening { box-shadow: 0 0 0 4px rgba(34,197,94,.18), 0 12px 28px rgba(61,86,230,.44); }
 
-  .panel { right: auto; bottom: auto; left: 0; top: 0; width: 356px; height: 678px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); padding: 14px 14px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; box-sizing: border-box; }
-  .hero { position: relative; height: 212px; margin-bottom: 10px; border-radius: 18px; overflow: hidden; border: 1px solid rgba(120,145,255,.26); background: radial-gradient(120% 130% at 24% 8%, #ffffff 0%, #edf5ff 36%, #dee8ff 68%, #cfdcff 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 8px 20px rgba(82,109,235,.12); }
+  .panel { right: auto; bottom: auto; left: 0; top: 0; width: 356px; height: 620px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); padding: 14px 14px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; box-sizing: border-box; }
+  .hero { position: relative; height: 180px; margin-bottom: 10px; border-radius: 18px; overflow: hidden; border: 1px solid rgba(120,145,255,.26); background: radial-gradient(120% 130% at 24% 8%, #ffffff 0%, #edf5ff 36%, #dee8ff 68%, #cfdcff 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 8px 20px rgba(82,109,235,.12); }
   .hero::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle at 14% 22%, rgba(255,255,255,.95) 0 3px, transparent 4px), radial-gradient(circle at 21% 66%, rgba(255,255,255,.76) 0 5px, transparent 6px), radial-gradient(circle at 86% 24%, rgba(255,255,255,.85) 0 4px, transparent 5px), radial-gradient(circle at 78% 72%, rgba(255,255,255,.7) 0 2.5px, transparent 3.5px), radial-gradient(circle at 66% 15%, rgba(143,240,255,.7) 0 3px, transparent 4px), radial-gradient(circle at 30% 12%, rgba(255,229,122,.75) 0 2.5px, transparent 3.5px); opacity: .95; }
   .hero::after { content: ''; position: absolute; left: 50%; bottom: -42px; width: 250px; height: 86px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(255,255,255,.95), rgba(255,255,255,0)); pointer-events: none; }
-  .hero .stage { position: absolute; left: 50%; bottom: -18px; width: 234px; height: 234px; transform: translateX(-50%); pointer-events: none; z-index: 1; filter: drop-shadow(0 9px 14px rgba(38,64,170,.2)); }
+  .hero .stage { position: absolute; left: 50%; bottom: -13px; width: 196px; height: 196px; transform: translateX(-50%); pointer-events: none; z-index: 1; filter: drop-shadow(0 9px 14px rgba(38,64,170,.2)); }
   .hero .stage.sleepStage { display: none; left: 0; bottom: auto; width: 100%; height: 100%; transform: none; filter: none; }
   .wrap.mood-sleep .hero .stage:not(.sleepStage) { display: none; }
   .wrap.mood-sleep .hero .stage.sleepStage { display: block; }
   .wrap.mood-sleep .hero .liveBubble { display: none; }
-  .wrap.mood-sleep .hero { height: 244px; }
+  .wrap.mood-sleep .hero { height: 188px; }
   /* 原样嵌入 dsh-pet 的「睡觉-循环」：640×360 透明 WebM，只裁掉四周留白；整段呼吸与 Zzz 都在舞台内。 */
-  .bf-sleep-video { position: absolute; left: 50%; bottom: -15px; width: 500px; height: auto; aspect-ratio: 16 / 9; transform: translateX(-50%); display: block; object-fit: contain; pointer-events: none; background: transparent; }
+  .bf-sleep-video { position: absolute; left: 50%; bottom: -12px; width: 386px; height: auto; aspect-ratio: 16 / 9; transform: translateX(-50%); display: block; object-fit: contain; pointer-events: none; background: transparent; }
   /* 睡觉时 Zzz 从头顶左侧升起，把状态胶囊挪到右上角，避免盖住动画。 */
   .wrap.mood-sleep .heroTag { left: auto; right: 11px; }
-  .wsBox { margin-top: 8px; padding: 8px; border-radius: 11px; background: #f3f6ff; border: 1px solid #e0e8ff; }
+  .wsBox { margin-top: 7px; padding: 7px 8px; border-radius: 11px; background: #f3f6ff; border: 1px solid #e0e8ff; }
   .wsBox .settingRow { margin-top: 0; }
   .settingRow .textInput { flex: 1; min-width: 0; border: 1px solid #dbe1f5; border-radius: 8px; padding: 4px 7px; font-size: 12px; background: #fff; color: #263156; font-family: inherit; }
-  .wsNote { margin-top: 6px; font-size: 11px; color: #7b86a5; line-height: 1.5; word-break: break-all; }
+  .wsNote { margin-top: 5px; font-size: 11px; color: #7b86a5; line-height: 1.5; word-break: break-all; }
   .hero .stage svg.bf-svg { width: 100%; height: 100%; display: block; overflow: visible; }
   .heroTag { position: absolute; left: 11px; top: 10px; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; background: rgba(255,255,255,.8); backdrop-filter: blur(8px); box-shadow: 0 2px 8px rgba(54,83,190,.12); font-size: 11px; font-weight: 700; color: #2a3a8f; white-space: nowrap; }
   .heroTag i { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.16); transition: background .2s ease; }
@@ -277,14 +277,14 @@ window.__ModuleLoader__.load({
       let orbDrag = null, orbDragHandledAt = 0;
       // 固定尺寸面板始终以固定偏移贴在悬浮图标左侧，二者组成一个刚性整体：
       // 图标在面板右下角外侧；拖动时两者使用同一坐标系、位移完全相同，不翻面、不重新吸附、不改宽高。
-      const PANEL_W = 356, PANEL_H = 678, PANEL_GAP = 12, PANEL_MARGIN = 12;
+      const PANEL_W = 356, PANEL_H = 620, PANEL_GAP = 12, PANEL_MARGIN = 12;
       const viewportInfo = () => ({
         w: Math.max(ORB_SIZE + ORB_EDGE * 2, window.innerWidth || document.documentElement.clientWidth || 1280),
         h: Math.max(ORB_SIZE + ORB_EDGE * 2, window.innerHeight || document.documentElement.clientHeight || 860),
       });
       function panelMetrics() {
         const vp = viewportInfo();
-        // 常规桌面：恒定 356×678；只有视口本身比面板更小时才整体等比缩减可用高度，仍保持固定不随内容变化。
+        // 常规桌面：恒定 356×620；只有视口本身比面板更小或更矮时才缩减可用尺寸，仍保持固定不随内容变化。
         const pw = Math.max(240, Math.min(PANEL_W, vp.w - PANEL_MARGIN * 2));
         const ph = Math.min(PANEL_H, Math.max(200, vp.h - PANEL_MARGIN * 2 - PANEL_GAP - ORB_SIZE));
         return { vp, pw, ph, relLeft: ORB_SIZE - pw, relTop: -PANEL_GAP - ph };
