@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+/**
+ * 构建：把 src/ 下的源码 + assets/ 下的原创人物素材，内联为可直接加载的根目录 index.js / client.js。
+ * 用法：node scripts/build.mjs [--check]
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const pkg = JSON.parse(read('package.json'));
+const checkOnly = process.argv.includes('--check');
+
+function renderClient() {
+  let src = read('src/client.js');
+  const svg = read('assets/mascot.svg').trim();
+  if (!src.includes('__BIGFISH_MASCOT_SVG__')) throw new Error('src/client.js 缺少 __BIGFISH_MASCOT_SVG__ 占位符');
+  src = src.replace('__BIGFISH_VERSION__', JSON.stringify(pkg.version)).replace('__BIGFISH_MASCOT_SVG__', JSON.stringify(svg));
+  if (!src.includes(`id: '${pkg.name}'`)) throw new Error(`client 注册 id 与 package.json name (${pkg.name}) 不一致`);
+  for (const token of ['__BIGFISH_MASCOT_SVG__', '__BIGFISH_VERSION__']) if (src.includes(token)) throw new Error('仍有未替换的占位符: ' + token);
+  return src;
+}
+function renderHost() {
+  const src = read('src/index.js');
+  if (!src.includes("export const version = PKG.version")) throw new Error('src/index.js 未导出动态版本号');
+  return src;
+}
+const outputs = { 'client.js': renderClient(), 'index.js': renderHost() };
+const stale = [];
+for (const [name, content] of Object.entries(outputs)) {
+  const target = path.join(root, name);
+  const old = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
+  if (old !== content) {
+    if (checkOnly) stale.push(name);
+    else { fs.writeFileSync(target, content); console.log(`[build] 已生成 ${name} (${(Buffer.byteLength(content) / 1024).toFixed(1)} KB)`); }
+  }
+}
+if (checkOnly) {
+  if (stale.length) { console.error('[build] 产物不是最新：' + stale.join(', ')); process.exit(1); }
+  console.log('[build] 产物是最新的');
+} else if (!stale.length) console.log('[build] 无变化');

@@ -1,0 +1,157 @@
+# 大肥鱼语音助手 · dsh-bigfish-voice
+
+> 对 DSH 喊一声 **「大肥鱼」**，蓝发鲸鱼少女就会应你一声，把你的吩咐交给 DSH 去做，再用桌宠气泡和语音把结果带回来。
+
+一个运行在 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai) Web 端里的开源语音助手插件：**持续监听语音唤醒 → 识别并断句 → 调用独立的 DSH 助理会话执行任务（可调用电脑操作/浏览器/文件等工具）→ 桌宠气泡 + 语音播报**。内置原创鲸鱼少女形象，表情、动作和口型会跟着她自己的工作状态实时变化。
+
+![说话中的大肥鱼面板](docs/assets/panel-speaking.png)
+
+## 特性
+
+- **唤醒词「大肥鱼」**：浏览器本地做连续 VAD 断句与唤醒词判定（兼容“大飞鱼/肥鱼”等近音写法）；唤醒后 30 秒内可连续吩咐，说「睡觉」结束。
+- **真的交给 DSH 干活**：Host 半通过 DSH 的 `sessionController` 创建独立的「大肥鱼语音助手」会话，不打断你正在聊的会话；持久化会话 ID，旧会话失效会自动重建。
+- **桌宠气泡 + 朗读**：结果通过 `dsh-pet` 广播到桌宠气泡，同时使用桌宠的 TTS 语音念出来；支持打断播报、音量调节、音色切换、麦克风灵敏度。
+- **原创鲸鱼少女形象（v0.2）**：原创矢量 Q 版角色，不用拼接第三方素材。浮球与面板头像统一成她；六种表情状态：
+  - `待机 idle` / `小憩 sleep`（未开启语音）
+  - `聆听 listening`（麦克风正在收音）
+  - `动脑筋 thinking`（DSH 执行任务中）
+  - `说话 speaking`（TTS 播报中）
+  - `等你确认 needs`（任务需要授权/回答，提醒你去点确认）
+  - `出错 error`（TTS 或任务出错）
+- **真实音量驱动的口型**：说话时把 TTS 的 `Audio` 通过 WebAudio `AnalyserNode` 取时域 RMS，实时驱动 `--bf-talk` 让嘴巴开合与停顿匹配真实语音；拿不到分析器时才回退到程序化口型节拍。
+- **本地语音控宠（不消耗模型）**：明确说“桌宠/小女仆/宠物”才会走本地直通，秒控 dsh-pet 跳舞、伸懒腰、睡觉、起床等，详见下文。
+- **零额外 API Key**：识别、合成、气泡复用本机已经配置好的 DSH / dsh-pet 能力；语音指令执行沿用 DSH 当前权限策略。
+
+| 未开启 · 小憩 | 已唤醒 · 待机 |
+| --- | --- |
+| ![idle](docs/assets/panel-idle.png) | ![awake](docs/assets/panel-awake.png) |
+
+![六种表情状态](docs/assets/mascot-states.png)
+
+## 环境要求
+
+- 可运行 `dsh web` 的 DSH（含 `webServer`、`sessionController` 服务；Node ≥ 22.12）。
+- 已安装并启用的 `dsh-pet`：本插件复用它的 `voice/hear`（ASR）、`voice/speak`（TTS）和 `broadcast`（气泡）。桌宠需处于可显示状态。
+- 浏览器需允许麦克风，DSH Web 页面保持打开。语音识别/合成为云端服务，离线时文字面板仍可用但不会出声或识别。
+
+## 安装
+
+从 GitHub 克隆并在本地构建：
+
+```bash
+git clone https://github.com/zqxphp123/dsh-bigfish-voice.git
+cd dsh-bigfish-voice
+node scripts/build.mjs        # 生成根目录 index.js / client.js（已随仓库提供，改源码后需重新构建）
+```
+
+在 DSH 的 Web profile 中登记这个 bundle。以默认 profile `~/.dsh/profiles/web` 为例：
+
+```bash
+PROFILE="$HOME/.dsh/profiles/web"
+ln -sfn "$PWD" "$PROFILE/node_modules/dsh-bigfish-voice"
+```
+
+在 `$PROFILE/package.json` 的 `dependencies` 加入：
+
+```json
+"dsh-bigfish-voice": "link:/你的绝对路径/dsh-bigfish-voice"
+```
+
+并把 `"dsh-bigfish-voice"` 加入 `dsh.profile.bundles` 数组，然后重启 `dsh web`。若使用 DSH 插件管理器/market 安装，选择这个包目录即可（`package.json` 与 `cordis.patch.yml` 已按 bundle 约定配置，无运行时 npm 依赖）。
+
+也可以直接用 DSH 的插件管理能力加载本地 bundle；不同 DSH 版本入口略有差异，认准包名 `dsh-bigfish-voice`。
+
+## 使用
+
+1. 打开 DSH Web，右下角会出现蓝发鲸鱼少女的圆形浮球（位于 dsh-pet 上方）；点它展开/收起面板。
+2. 点 **开启语音唤醒**，允许麦克风。未开启时她处于「小憩中」，开启后进入「待机中」。
+3. 喊 **「大肥鱼」** → 她会应你一声，状态变成已唤醒。
+4. 直接吩咐，例如：
+   - 「大肥鱼，帮我看看下载目录里最近的文件」
+   - 「大肥鱼，打开浏览器搜索今天的天气」
+   - 「大肥鱼，让桌宠跳个舞」
+5. 大任务会先说“好嘞，我这就去办”，面板进入「动脑筋中」；完成后弹出桌宠气泡、面板显示回复，她进入「说话中」并张嘴朗读，随后回到待机。
+6. 说「睡觉/退下/再见」结束唤醒；任务进行中发布指令 `停` 可以取消；播报中可点面板 **打断播报** 或按 `Esc`。也可以直接在面板底部输入文字（如 `大肥鱼，打开浏览器`）测试，不依赖麦克风。
+
+面板「音色与灵敏度」里可调播报音量、播报音色、麦克风灵敏度，保存在浏览器本地。
+
+## 用语音控制桌面上的 dsh-pet
+
+对她说的话里必须带 **「桌宠 / 小女仆 / 蓝毛小女仆 / 宠物」**，且是短指令，本插件会在本地直接调 dsh-pet 接口，不调用大模型：
+
+| 说法示例 | 效果 |
+| --- | --- |
+| 大肥鱼，让桌宠跳个舞 | 给桌宠加锁并点播舞蹈动作（轻快摇摆舞 / 优雅女仆舞 / 可爱宅舞之一），播放完自动释放锁 |
+| 让桌宠伸个懒腰 / 玩魔方 / 变魔术 / 吐泡泡 / 写代码 / 吃零食 | 对应动作：超大伸懒腰、原地专心玩魔方、变鸽子/扑克魔术、吐泡泡、写代码、大口吃零食…… |
+| 让桌宠走两步 / 跑一圈 / 转转 | 原地奔跑、漂浮踏步、螃蟹走路 |
+| 让桌宠鞠躬 / 挥手 / 打个招呼 | 女仆屈膝礼仪 / 元气挥手 |
+| 大肥鱼，让桌宠睡觉 | 调 `/sleep` 并确认 `sleeping:true`，她回“桌宠已经乖乖去睡觉啦”；不会把“大肥鱼”自己休眠 |
+| 大肥鱼，让桌宠起床 | 调 `/wake` 并确认 `sleeping:false` |
+| 大肥鱼睡觉 | 大肥鱼语音助手自己退出唤醒，不碰桌宠 |
+
+另外内建约 40 组别名：唱歌/哼歌、小提琴、吹笛子、放风筝、骑木马、荡秋千、玩水枪、吹气球、下五子棋、踢毽子、撸猫、抛球、烟花、红包、月饼、汤圆、饺子、粽子、年糕、大闸蟹、刷牙、照镜子、换装、拍桌子、尾巴拍地、摇扇、下蹲、转圈、吓一跳、变花、拆礼物、蓝鲸现世、生气、傲娇、害羞、惊讶、挠痒、开心等；名称对照当前 dsh-pet 的动作清单，未知动作会翻译 dsh-pet 的 `reason` 给出提示。
+
+> 注意：这些动词只在出现“桌宠/小女仆/宠物”时触发。对普通人物“让同事挥手”等会正常交给 DSH 会话理解，不会动桌宠。
+
+### 手动控制桌宠的本机 HTTP 接口（dsh-pet 0.4.14）
+
+本插件内部用的就是这些同源接口，DSH 认证下也可自行调用（端口以实际 `dsh-pet-<pid>` 为准）：
+
+```bash
+BASE=http://127.0.0.1:3080/dsh-pet-7340
+# 看状态（当前动作、是否睡觉、锁）
+curl -s -b cookie.txt "$BASE/state"
+# 点播前先加锁，再带 lock 点播，播完释放
+LOCK=$(curl -s -b cookie.txt -X POST -H 'Content-Type: application/json' \
+  -d '{"ttl":22000}' "$BASE/lock?pet=main&surface=desktop" | jq -r .lockId)
+curl -s -b cookie.txt -X POST -H 'Content-Type: application/json' \
+  -d '{"name":"轻快摇摆舞"}' "$BASE/anim?pet=main&surface=desktop&lock=$LOCK"
+curl -s -b cookie.txt -X POST -H 'Content-Type: application/json' \
+  -d "{\"lockId\":\"$LOCK\"}" "$BASE/lock/release?pet=main"
+# 睡觉 / 起床
+curl -s -b cookie.txt -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/sleep?pet=main"
+curl -s -b cookie.txt -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/wake?pet=main"
+# 气泡
+curl -s -b cookie.txt -X POST -H 'Content-Type: application/json' \
+  -d '{"text":"你好呀","duration":5000,"anim":true}' "$BASE/broadcast?pet=main&surface=desktop"
+```
+
+也可以直接拖动桌宠、点击它、右键打开 dsh-pet 自带菜单；具体外观/动作配置由 dsh-pet 自己的配置决定。本插件不改写 dsh-pet 的文件，只调用上述接口。动作清单可看 `$BASE/config`。
+
+## 配置
+
+Host 的 `apply(ctx, config)` 支持在 profile 的 `cordis.patch.yml` 里按插件 id `bigfish-voice` 覆盖：
+
+```yaml
+- id: bigfish-voice
+  config:
+    cwd: /path/to/your/workspace   # 语音会话的工作目录，默认用户主目录
+    stateDir: ~/.dsh/bigfish-voice # 会话 ID 与 host.log 保存处，默认如此
+    sessionTitle: 大肥鱼语音助手
+    maxTaskMs: 600000              # 单任务最长 10 分钟，超时自动取消
+```
+
+也支持环境变量 `BIGFISH_VOICE_CWD`、`BIGFISH_VOICE_STATE_DIR`。`stateDir` 只在用户目录下写 `session.json` 和 `host.log`，不写插件包。
+
+## 架构与隐私
+
+- **Host（Node，`index.js`）**：注册同源且需 DSH 认证的 `/bigfish-voice/*` 路由。`POST /command` 开始任务；插件用 `sessionController.create/prompt/wait/state/cancel` 驱动专属会话，处理 `working / needs-input / done / error / cancelled`；`GET /job?id=` 供客户端轮询，`POST /cancel` 中止。`GET /ping`、`/status` 健康与状态。卸载时中止所有等待。
+- **Client（浏览器，`client.js`）**：挂载在 Shadow DOM 中。麦克风 → `AudioContext(16k)` + `ScriptProcessor(2048)` → 自适应能量 VAD 断句 → base64 WAV 调 `dsh-pet /voice/hear` 识别 → 本地唤醒词判定 → 命令走上表 Host 路由，或本地短指令直控桌宠。
+- **播报**：清除 Markdown/代码块/URL，过长则句子级截断并提示详情看面板；调桌宠 `/voice/speak`，检查 `audio/*`，失败重试并回退 Xiaoxiao/Xiaoyi 音色；音频经 WebAudio 分析驱动口型，同时广播桌宠气泡（最多 150 字）。
+- **隐私**：麦克风音频只发给你本机 DSH 同源的桌宠识别接口；TTS/ASR 为桌宠配置的云端服务。没有第三方遥测、没有内置密钥、没有向作者服务器发送数据。真正干活的 DSH 会话继承你的 DSH 权限：涉及授权时会停在「等你确认」，你确认后继续。
+
+更细的状态机、API、排错与设计说明见 [docs/DETAIL.md](docs/DETAIL.md)。
+
+## 开发
+
+```bash
+node scripts/build.mjs          # 把 src/client.js + assets/mascot.svg + package.json version 编译成 client.js；src/index.js → index.js
+node scripts/build.mjs --check  # 校验产物最新（也会检查注册 id 与 package name 一致）
+node tests/preview-mascot.cjs   # 渲染原创角色六状态预览（需本机 Playwright + Chromium）
+```
+
+源码在 `src/`，根目录 `index.js`、`client.js` 是构建产物，请勿直接手改。`assets/mascot.svg` 为原创矢量角色。测试脚本在 `tests/`，需要真实 DSH 登录与麦克风权限时通过环境变量传入，不在仓库保存任何 token。
+
+## 许可
+
+[MIT](LICENSE) © 2026 zqxphp123
