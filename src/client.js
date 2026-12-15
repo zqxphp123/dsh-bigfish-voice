@@ -19,7 +19,7 @@ window.__ModuleLoader__.load({
     const WAKE_LINES = ['哎，我在呢！有什么事吩咐呀？', '来啦来啦，大肥鱼报到！', '嗯？叫我呀，说吧，要我做什么？', '在的在的，你说吧！'];
     const SLEEP_LINES = ['好嘞，那我先歇着啦，有事再喊我～', '行，我先睡啦，需要我的时候叫一声“大肥鱼”就行。'];
     const ACK_LINES = ['好嘞，我这就去办！', '收到，马上安排～', '交给我吧，稍等一下。'];
-    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1' };
+    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1', calib: 'bigfishVoice.calibrate.v1' };
     const AWAKE_MS = 30000;
     const ORB_SIZE = 72;       // 悬浮图标边长
     const ORB_EDGE = 6;        // 图标与视口边缘的最小留白
@@ -150,6 +150,8 @@ window.__ModuleLoader__.load({
   .recSave { display: flex; gap: 6px; margin-top: 7px; }
   .recSave input { flex: 1; min-width: 0; border: 1px solid #dbe1f5; border-radius: 8px; padding: 5px 8px; font-size: 12px; color: #17203d; background: #fff; font-family: inherit; }
   .recList { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .calRow { margin-top: 6px; }
+  .calNote { margin-top: 4px; font-size: 10.5px; line-height: 1.5; color: #7380a8; }
   .recItem { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #47547a; }
   .recItem .recName { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .recItem button { border: none; background: transparent; color: #5265bd; cursor: pointer; font-size: 11px; padding: 2px 4px; font-family: inherit; }
@@ -236,6 +238,8 @@ window.__ModuleLoader__.load({
         <div class="recLive" id="recLive" hidden><span class="recDot"></span><span id="recTime">0.0 秒</span><span>正在听你说话…</span></div>
         <div class="recSave" id="recSave" hidden><input id="voiceName" maxlength="24" placeholder="给音色起个名字，如：我的声音" aria-label="音色名称"><button type="button" class="miniBtn" id="recStopBtn">停止并保存</button></div>
         <div class="recList" id="recList"></div>
+        <div class="settingRow calRow"><label for="calibSel">音色保真校准</label><select id="calibSel"><option value="6">精校 · 6 条候选（推荐）</option><option value="3">均衡 · 3 条候选</option><option value="1">快速 · 原声直出</option></select></div>
+        <div class="calNote">对同一句播报生成多条候选，自动挑出与导入原声声纹最接近的一条，减少忽高忽低、忽亮忽闷的音色漂移；只对克隆音色生效，选中后首次合成会更久一点。</div>
       </div>
       <div class="settingRow"><label for="sensRange">麦克风灵敏度</label><input id="sensRange" type="range" min="0.6" max="2" step="0.1" value="1"></div>
     </details>
@@ -248,7 +252,7 @@ window.__ModuleLoader__.load({
 
       document.body.appendChild(host);
       const $ = (id) => shadow.getElementById(id);
-      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn') };
+      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), calibSel: $('calibSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn') };
 
       const savedSens = parseFloat(localStorage.getItem(KEYS.sens) || '1');
       const savedVol = parseFloat(localStorage.getItem(KEYS.volume) || '1');
@@ -258,25 +262,26 @@ window.__ModuleLoader__.load({
         pre: [], seg: [], silence: 0, voiced: 0, sampleRate: 16000,
         voice: localStorage.getItem(KEYS.voice) || TTS_FALLBACK,
         sens: Number.isFinite(savedSens) && savedSens > 0.2 ? Math.min(2, Math.max(0.6, savedSens)) : 1,
+        calib: [1, 2, 3, 6].includes(Number(localStorage.getItem(KEYS.calib))) ? Number(localStorage.getItem(KEYS.calib)) : 6,
         volume: Number.isFinite(savedVol) ? Math.min(1, Math.max(0, savedVol)) : 1,
         speakSeq: 0, stopAudio: null, petBusy: false, petLockId: null,
         panelOpen: false, logs: [], hintTimer: null, audio: null, audioUrl: null,
         talk: 0, talkMood: '', liveTimer: null, liveUntil: 0,
-        orbPos: { x: 0, y: 0 }, orbDragging: false, wakeFresh: true,
+        orbPos: { x: 0, y: 0 }, orbDragging: false, wakeFresh: true, panelSide: '',
         rec: { state: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, seconds: 0 }, importing: false,
         custom: { ready: {}, recordings: [], active: 'default' },
         lip: { ac: null, analyser: null, buf: null, freq: null, src: null, playing: false },
         disposed: false, raf: 0, timers: new Set(),
       };
       if (el.sensRange) el.sensRange.value = String(S.sens);
+      try { if (el.calibSel) el.calibSel.value = String(S.calib); } catch { /* ignore */ }
       try { if (el.voiceSel) el.voiceSel.value = S.voice; } catch { /* ignore */ }
       try { if (el.volRange) el.volRange.value = String(S.volume); if (el.volVal) el.volVal.textContent = Math.round(S.volume * 100) + '%'; } catch { /* ignore */ }
 
       // ================= 可拖动悬浮图标 =================
       // 图标在视口内自由拖动；位置写入 localStorage，下次打开还在原地。面板像小尾巴一样贴着图标，自动避开屏幕边缘。
       let orbDrag = null, orbDragHandledAt = 0;
-      // 固定尺寸面板始终以固定偏移贴在悬浮图标左侧，二者组成一个刚性整体：
-      // 图标在面板右下角外侧；拖动时两者使用同一坐标系、位移完全相同，不翻面、不重新吸附、不改宽高。
+      // 面板尺寸恒定；位置按悬浮图标四周的可用空间动态选择（上/下/左/右），图标本身绝不因开合面板而移动。
       const PANEL_W = 356, PANEL_H = 620, PANEL_GAP = 12, PANEL_MARGIN = 12;
       const viewportInfo = () => ({
         w: Math.max(ORB_SIZE + ORB_EDGE * 2, window.innerWidth || document.documentElement.clientWidth || 1280),
@@ -287,23 +292,34 @@ window.__ModuleLoader__.load({
         // 常规桌面：恒定 356×620；只有视口本身比面板更小或更矮时才缩减可用尺寸，仍保持固定不随内容变化。
         const pw = Math.max(240, Math.min(PANEL_W, vp.w - PANEL_MARGIN * 2));
         const ph = Math.min(PANEL_H, Math.max(200, vp.h - PANEL_MARGIN * 2 - PANEL_GAP - ORB_SIZE));
-        return { vp, pw, ph, relLeft: ORB_SIZE - pw, relTop: -PANEL_GAP - ph };
+        return { vp, pw, ph };
       }
-      function clampOrbPos(x, y, withPanel = S.panelOpen) {
+      function clampOrbPos(x, y) {
         const vp = viewportInfo();
-        let minX = ORB_EDGE, maxX = vp.w - ORB_SIZE - ORB_EDGE;
-        let minY = ORB_EDGE, maxY = vp.h - ORB_SIZE - ORB_EDGE;
-        if (withPanel) {
-          // 面板打开时约束的是「面板+图标」这个整体，保证整体不出屏，同时相对位置永远不变。
-          const m = panelMetrics();
-          minX = PANEL_MARGIN - m.relLeft;          // 面板左缘 >= 边距
-          maxX = vp.w - PANEL_MARGIN - ORB_SIZE;    // 图标右缘 <= 视口-边距
-          minY = PANEL_MARGIN - m.relTop;           // 面板上缘 >= 边距
-          maxY = vp.h - PANEL_MARGIN - ORB_SIZE;    // 图标下缘 <= 视口-边距
-        }
+        const minX = ORB_EDGE, maxX = vp.w - ORB_SIZE - ORB_EDGE;
+        const minY = ORB_EDGE, maxY = vp.h - ORB_SIZE - ORB_EDGE;
         const cx = Math.min(Math.max(x, minX), Math.max(minX, maxX));
         const cy = Math.min(Math.max(y, minY), Math.max(minY, maxY));
         return { x: Math.round(cx), y: Math.round(cy) };
+      }
+      function panelPlacement() {
+        const { vp, pw, ph } = panelMetrics();
+        const orb = S.orbPos, gap = PANEL_GAP, edge = PANEL_MARGIN;
+        const maxX = vp.w - edge - pw, maxY = vp.h - edge - ph;
+        const cx = Math.min(Math.max(orb.x + (ORB_SIZE - pw) / 2, edge), Math.max(edge, maxX));
+        const cy = Math.min(Math.max(orb.y + (ORB_SIZE - ph) / 2, edge), Math.max(edge, maxY));
+        // 上、下优先保持水平居中；左、右优先保持垂直居中；都夹在视口边距以内。
+        const options = [
+          { side: 'above', x: cx, y: orb.y - gap - ph },
+          { side: 'below', x: cx, y: orb.y + ORB_SIZE + gap },
+          { side: 'left', x: orb.x - gap - pw, y: cy },
+          { side: 'right', x: orb.x + ORB_SIZE + gap, y: cy },
+        ];
+        const overflow = (o) => Math.max(0, edge - o.x) + Math.max(0, o.x + pw - (vp.w - edge)) + Math.max(0, edge - o.y) + Math.max(0, o.y + ph - (vp.h - edge));
+        let best = options[0], bestOver = overflow(best);
+        for (const o of options) { const ov = overflow(o); if (ov < bestOver - 0.01) { best = o; bestOver = ov; } }
+        const x = Math.round(best.x), y = Math.round(best.y);
+        return { side: best.side, x, y, w: Math.round(pw), h: Math.round(ph), relLeft: x - orb.x, relTop: y - orb.y, overflow: overflow(best) };
       }
       function readSavedOrbPos() {
         try {
@@ -315,15 +331,19 @@ window.__ModuleLoader__.load({
       function saveOrbPos() { try { localStorage.setItem(KEYS.orbPos, JSON.stringify({ x: S.orbPos.x, y: S.orbPos.y })); } catch { /* ignore */ } }
       function layoutPanel() {
         if (!el.panel || !S.panelOpen) return;
-        const m = panelMetrics();
-        // 关键：位置/尺寸只依赖固定常量与视口，不读取 scrollHeight/内容，也不随状态变化。
-        el.panel.style.width = Math.round(m.pw) + 'px';
-        el.panel.style.height = Math.round(m.ph) + 'px';
+        // 关键：尺寸恒定；位置只由图标当前坐标、固定间距和视口决定，从不改写 S.orbPos，也不读取内容高度。
+        const p = panelPlacement();
+        S.panelSide = p.side;
+        el.panel.dataset.side = p.side;
+        el.panel.style.width = p.w + 'px';
+        el.panel.style.height = p.h + 'px';
         el.panel.style.maxWidth = 'none';
         el.panel.style.maxHeight = 'none';
-        el.panel.style.left = Math.round(m.relLeft) + 'px';
-        el.panel.style.top = Math.round(m.relTop) + 'px';
+        el.panel.style.left = p.relLeft + 'px';
+        el.panel.style.top = p.relTop + 'px';
         el.panel.style.right = 'auto'; el.panel.style.bottom = 'auto';
+        el.panel.style.transformOrigin = p.side === 'above' ? 'center bottom' : p.side === 'below' ? 'center top' : p.side === 'left' ? 'right center' : 'left center';
+        return p;
       }
       function applyOrbPos(persist = false) {
         S.orbPos = clampOrbPos(S.orbPos.x, S.orbPos.y);
@@ -335,7 +355,7 @@ window.__ModuleLoader__.load({
         const vp = viewportInfo();
         const saved = readSavedOrbPos();
         // 默认位置沿用旧版：右下角，离右边 20px、离底边 86px。面板未点击前不显示。
-        S.orbPos = clampOrbPos(saved ? saved.x : vp.w - 20 - ORB_SIZE, saved ? saved.y : vp.h - 86 - ORB_SIZE, false);
+        S.orbPos = clampOrbPos(saved ? saved.x : vp.w - 20 - ORB_SIZE, saved ? saved.y : vp.h - 86 - ORB_SIZE);
         applyOrbPos();
         const onViewportChange = () => applyOrbPos(true);
         window.addEventListener('resize', onViewportChange);
@@ -346,7 +366,7 @@ window.__ModuleLoader__.load({
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, speaking: S.speaking, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging });
+      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, speaking: S.speaking, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -586,12 +606,12 @@ window.__ModuleLoader__.load({
 
       // 用户录入的音色（MOSS-TTS-Nano 在本机零样本克隆）；WAV 直接合成成 Blob 播放。
       async function fetchLocalTts(speech, voiceId) {
-        const vkey = 'custom:' + voiceId; const key = vkey + '\n' + speech;
+        const vkey = 'custom:' + voiceId; const key = vkey + '\ncalib' + S.calib + '\n' + speech;
         const hit = ttsCache.get(key); if (hit) return hit;
         const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch { /* ignore */ } }, 185000) : null;
         try {
-          const res = await fetch(API + '/voice/synthesize', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: speech, voiceId }), signal: ctl ? ctl.signal : undefined });
+          const res = await fetch(API + '/voice/synthesize', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: speech, voiceId, calibration: S.calib }), signal: ctl ? ctl.signal : undefined });
           let data = null; try { data = await res.json(); } catch { data = null; }
           if (!data) throw new Error('HTTP ' + res.status);
           if (!data.ok || !data.audioBase64) throw new Error(data.message || '本地音色合成失败');
@@ -1318,10 +1338,9 @@ window.__ModuleLoader__.load({
       el.orb.addEventListener('click', (ev) => {
         if (Date.now() - orbDragHandledAt < 350) { ev.preventDefault(); return; }   // 刚刚是在拖动，不切换面板
         if (S.panelOpen) { S.panelOpen = false; el.panel.classList.remove('open'); return; }
-        // 只有真实点击悬浮图标才会打开；打开时把「面板+图标」整体吸附到最近的可见位置，之后拖动严格同步。
+        // 只有真实点击悬浮图标才会打开；图标原地不动，面板按四周空间自动选上/下/左/右，不写回也不挪动图标坐标。
         S.panelOpen = true;
-        S.orbPos = clampOrbPos(S.orbPos.x, S.orbPos.y, true);
-        applyOrbPos(true);
+        applyOrbPos();
         layoutPanel();
         el.panel.classList.add('open');
         ensureLipEngine();
@@ -1330,6 +1349,7 @@ window.__ModuleLoader__.load({
       el.toggleBtn.addEventListener('click', async () => { if (!S.enabled) { ensureLipEngine(); } if (S.enabled) { disableVoice(); } else { el.toggleBtn.disabled = true; try { await enableVoice(true); } finally { el.toggleBtn.disabled = false; } } });
       el.typeForm.addEventListener('submit', (ev) => { ev.preventDefault(); const v = (el.typeInput.value || '').trim(); if (!v) return; el.typeInput.value = ''; updateHeard('输入：' + v); ensureLipEngine(); routeUtterance(v, { typed: true }).catch((e) => addLog('system', shortErr(e))); });
       el.voiceSel.addEventListener('change', () => { S.voice = el.voiceSel.value || TTS_FALLBACK; try { localStorage.setItem(KEYS.voice, S.voice); } catch { /* ignore */ } if (S.voice.startsWith('custom:')) showHint('已选择本机克隆音色：首次播报要先在本机合成，可能要等几秒。', false, 4200); });
+      el.calibSel && el.calibSel.addEventListener('change', () => { const v = Number(el.calibSel.value); if ([1, 2, 3, 6].includes(v)) { S.calib = v; try { localStorage.setItem(KEYS.calib, String(v)); } catch { /* ignore */ } ttsCache.clear(); showHint(v > 1 ? ('已开启音色保真校准：每次合成会挑出最像导入原声的一条（' + v + ' 选 1），首次稍慢。') : '已切换为快速直出：不做候选校准。', false, 3600); } });
       el.sensRange.addEventListener('input', () => { const v = parseFloat(el.sensRange.value); if (Number.isFinite(v)) { S.sens = v; try { localStorage.setItem(KEYS.sens, String(v)); } catch { /* ignore */ } } });
       if (el.stopBtn) el.stopBtn.addEventListener('click', () => { if (stopSpeaking()) showHint('已打断播报；后台任务不受影响，完成后结果仍会留在记录里。', false, 2600); });
       if (el.volRange) el.volRange.addEventListener('input', () => { const v = parseFloat(el.volRange.value); if (Number.isFinite(v)) { S.volume = Math.min(1, Math.max(0, v)); if (el.volVal) el.volVal.textContent = Math.round(S.volume * 100) + '%'; try { localStorage.setItem(KEYS.volume, String(S.volume)); } catch { /* ignore */ } } });
