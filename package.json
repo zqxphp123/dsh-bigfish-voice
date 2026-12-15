@@ -1,7 +1,7 @@
 {
   "name": "dsh-bigfish-voice",
-  "version": "0.2.0",
-  "description": "大肥鱼语音助手：DSH 网页端语音唤醒插件。喊一声「大肥鱼」即可连续对话，由 DSH 会话执行任务，结果经桌宠气泡与语音播报返回；内置原创鲸鱼少女形象，会随聆听、思考、说话实时切换表情并跟随真实语音音量张嘴。",
+  "version": "0.3.0",
+  "description": "大肥鱼语音助手：DSH 网页端语音唤醒插件。喊一声「大肥鱼」即可连续对话，由 DSH 会话执行任务，结果经桌宠气泡与语音播报返回；蓝发鲸鱼女仆形象随聆听、思考、说话切换真实表情与口型，悬浮头像可全屏自由拖动并记住位置。",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -16,6 +16,7 @@
     "locale/*.json",
     "icon.svg",
     "assets/mascot.svg",
+    "assets/orb.svg",
     "src",
     "scripts/build.mjs",
     "docs/DETAIL.md",

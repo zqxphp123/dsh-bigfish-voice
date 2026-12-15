@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 构建：把 src/ 下的源码 + assets/ 下的原创人物素材，内联为可直接加载的根目录 index.js / client.js。
+ * 构建：把 src/ 下的源码 + assets/ 下的鲸鱼女仆角色素材，内联为可直接加载的根目录 index.js / client.js。
  * 用法：node scripts/build.mjs [--check]
  */
 import fs from 'node:fs';
@@ -15,10 +15,16 @@ const checkOnly = process.argv.includes('--check');
 function renderClient() {
   let src = read('src/client.js');
   const svg = read('assets/mascot.svg').trim();
-  if (!src.includes('__BIGFISH_MASCOT_SVG__')) throw new Error('src/client.js 缺少 __BIGFISH_MASCOT_SVG__ 占位符');
-  src = src.replace('__BIGFISH_VERSION__', JSON.stringify(pkg.version)).replace('__BIGFISH_MASCOT_SVG__', JSON.stringify(svg));
+  const orbSvg = read('assets/orb.svg').trim();
+  for (const token of ['__BIGFISH_MASCOT_SVG__', '__BIGFISH_ORB_SVG__']) {
+    if (!src.includes(token)) throw new Error('src/client.js 缺少 ' + token + ' 占位符');
+  }
+  // 用函数替换，避免素材中的 `$&`/`$1` 之类字符被 String.replace 当作替换模式。
+  src = src.replace('__BIGFISH_VERSION__', () => JSON.stringify(pkg.version))
+    .replace('__BIGFISH_MASCOT_SVG__', () => JSON.stringify(svg))
+    .replace('__BIGFISH_ORB_SVG__', () => JSON.stringify(orbSvg));
   if (!src.includes(`id: '${pkg.name}'`)) throw new Error(`client 注册 id 与 package.json name (${pkg.name}) 不一致`);
-  for (const token of ['__BIGFISH_MASCOT_SVG__', '__BIGFISH_VERSION__']) if (src.includes(token)) throw new Error('仍有未替换的占位符: ' + token);
+  for (const token of ['__BIGFISH_MASCOT_SVG__', '__BIGFISH_ORB_SVG__', '__BIGFISH_VERSION__']) if (src.includes(token)) throw new Error('仍有未替换的占位符: ' + token);
   return src;
 }
 function renderHost() {

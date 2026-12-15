@@ -19,14 +19,14 @@ window.__ModuleLoader__.load({
     const WAKE_LINES = ['哎，我在呢！有什么事吩咐呀？', '来啦来啦，大肥鱼报到！', '嗯？叫我呀，说吧，要我做什么？', '在的在的，你说吧！'];
     const SLEEP_LINES = ['好嘞，那我先歇着啦，有事再喊我～', '行，我先睡啦，需要我的时候叫一声“大肥鱼”就行。'];
     const ACK_LINES = ['好嘞，我这就去办！', '收到，马上安排～', '交给我吧，稍等一下。'];
-    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1' };
+    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1' };
     const AWAKE_MS = 30000;
+    const ORB_SIZE = 72;       // 悬浮图标直径（含描边）
+    const ORB_EDGE = 6;        // 图标与视口边缘的最小留白
     const BIGFISH_VERSION = __BIGFISH_VERSION__;
-    // 鲸鱼少女形象在构建时由 assets/mascot.svg 内联进来（见 scripts/build.mjs）
+    // 鲸鱼女仆形象在构建时由 assets/mascot.svg、assets/orb.svg 内联进来（见 scripts/build.mjs）
     const MASCOT_SVG = __BIGFISH_MASCOT_SVG__;
-    const MASCOT_ORB_SVG = MASCOT_SVG
-      .replace('viewBox="0 0 260 300"', 'viewBox="24 18 212 212"')
-      .replace('role="img" aria-label="大肥鱼的精灵形象：蓝发蓝眼的鲸鱼少女"', 'aria-hidden="true"');
+    const MASCOT_ORB_SVG = __BIGFISH_ORB_SVG__;
 
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
     const delay = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -61,8 +61,8 @@ window.__ModuleLoader__.load({
 <style>
   :host { all: initial; }
   * { box-sizing: border-box; }
-  .wrap { position: fixed; right: 24px; bottom: 86px; z-index: 2147483000; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: #17203d; font-size: 13px; line-height: 1.55; }
-  .orb { position: absolute; right: 0; bottom: 0; width: 58px; height: 58px; border-radius: 50%; border: none; padding: 0; cursor: pointer; background: linear-gradient(145deg, #6b8aff 0%, #4d6bfe 48%, #3346d8 100%); box-shadow: 0 10px 24px rgba(61, 86, 230, .42), inset 0 1px 0 rgba(255,255,255,.45); display: flex; align-items: center; justify-content: center; transition: transform .16s ease, box-shadow .2s ease; outline: none; }
+  .wrap { position: fixed; right: 24px; bottom: 86px; width: 72px; height: 72px; z-index: 2147483000; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: #17203d; font-size: 13px; line-height: 1.55; }
+  .orb { position: absolute; left: 0; top: 0; width: 72px; height: 72px; border-radius: 50%; border: none; padding: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; background: linear-gradient(145deg, #6b8aff 0%, #4d6bfe 48%, #3346d8 100%); box-shadow: 0 10px 24px rgba(61, 86, 230, .42), inset 0 1px 0 rgba(255,255,255,.45); display: flex; align-items: center; justify-content: center; transition: transform .16s ease, box-shadow .2s ease; outline: none; }
   .orb:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 14px 28px rgba(61, 86, 230, .5), inset 0 1px 0 rgba(255,255,255,.45); }
   .orb svg { width: 36px; height: 36px; display: block; pointer-events: none; }
   .orb .ring { position: absolute; inset: -5px; border-radius: 50%; border: 2px solid rgba(77,107,254,.55); opacity: 0; pointer-events: none; }
@@ -140,8 +140,10 @@ window.__ModuleLoader__.load({
 
   /* ================= 鲸鱼少女形象 ================= */
   .wrap { --bf-talk: 0; right: 20px; bottom: 122px; }
-  .orb { width: 72px; height: 72px; border-radius: 50%; border: 2.5px solid #fff; padding: 0; background: radial-gradient(circle at 50% 28%, #ffffff 0%, #d9ecff 46%, #a9c9ff 100%); box-shadow: 0 10px 24px rgba(61,86,230,.42), 0 0 0 1px rgba(76,107,254,.2), inset 0 2px 3px rgba(255,255,255,.8); overflow: visible; display: block; transition: transform .16s ease, box-shadow .2s ease; }
+  .orb { width: 72px; height: 72px; border-radius: 50%; border: 2.5px solid #fff; padding: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; background: radial-gradient(circle at 50% 26%, #ffffff 0%, #e3eefe 36%, #bfd3ff 68%, #9bbdff 100%); box-shadow: 0 10px 24px rgba(61,86,230,.42), 0 0 0 1px rgba(76,107,254,.2), inset 0 2px 3px rgba(255,255,255,.8); overflow: visible; display: block; transition: transform .16s ease, box-shadow .2s ease; }
   .orb:hover { transform: translateY(-2px) scale(1.05); box-shadow: 0 14px 30px rgba(61,86,230,.5), 0 0 0 1px rgba(76,107,254,.24), inset 0 2px 3px rgba(255,255,255,.8); }
+  .orb:focus-visible { box-shadow: 0 0 0 4px rgba(77,107,254,.3), 0 12px 28px rgba(61,86,230,.44); }
+  .orb.dragging, .orb.dragging:hover { cursor: grabbing; transform: scale(1.07); transition: none; box-shadow: 0 18px 34px rgba(48,70,200,.48), 0 0 0 5px rgba(124,163,255,.28); }
   .orb .orbArt { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; display: block; pointer-events: none; background: radial-gradient(circle at 50% 28%, #ffffff 0%, #d9ecff 46%, #a9c9ff 100%); }
   .orb .orbArt svg.bf-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
   .orb .ring { inset: -6px; border-width: 2.5px; }
@@ -149,11 +151,11 @@ window.__ModuleLoader__.load({
   .orb.speaking { box-shadow: 0 0 0 4px rgba(236,72,153,.18), 0 12px 28px rgba(61,86,230,.44); }
   .orb.listening { box-shadow: 0 0 0 4px rgba(34,197,94,.18), 0 12px 28px rgba(61,86,230,.44); }
 
-  .panel { bottom: 84px; width: 356px; padding: 14px 14px 12px; max-height: calc(100vh - 112px); overflow-y: auto; scrollbar-width: thin; }
-  .hero { position: relative; height: 184px; margin-bottom: 10px; border-radius: 18px; overflow: hidden; border: 1px solid rgba(120,145,255,.26); background: radial-gradient(120% 130% at 24% 8%, #ffffff 0%, #edf5ff 36%, #dee8ff 68%, #cfdcff 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 8px 20px rgba(82,109,235,.12); }
+  .panel { right: auto; bottom: auto; left: 0; top: 0; width: 356px; padding: 14px 14px 12px; max-height: calc(100vh - 112px); overflow-y: auto; scrollbar-width: thin; }
+  .hero { position: relative; height: 212px; margin-bottom: 10px; border-radius: 18px; overflow: hidden; border: 1px solid rgba(120,145,255,.26); background: radial-gradient(120% 130% at 24% 8%, #ffffff 0%, #edf5ff 36%, #dee8ff 68%, #cfdcff 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 8px 20px rgba(82,109,235,.12); }
   .hero::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle at 14% 22%, rgba(255,255,255,.95) 0 3px, transparent 4px), radial-gradient(circle at 21% 66%, rgba(255,255,255,.76) 0 5px, transparent 6px), radial-gradient(circle at 86% 24%, rgba(255,255,255,.85) 0 4px, transparent 5px), radial-gradient(circle at 78% 72%, rgba(255,255,255,.7) 0 2.5px, transparent 3.5px), radial-gradient(circle at 66% 15%, rgba(143,240,255,.7) 0 3px, transparent 4px), radial-gradient(circle at 30% 12%, rgba(255,229,122,.75) 0 2.5px, transparent 3.5px); opacity: .95; }
   .hero::after { content: ''; position: absolute; left: 50%; bottom: -42px; width: 250px; height: 86px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(255,255,255,.95), rgba(255,255,255,0)); pointer-events: none; }
-  .hero .stage { position: absolute; left: 50%; bottom: -20px; width: 236px; height: 236px; transform: translateX(-50%); pointer-events: none; z-index: 1; filter: drop-shadow(0 9px 14px rgba(38,64,170,.2)); }
+  .hero .stage { position: absolute; left: 50%; bottom: -18px; width: 234px; height: 234px; transform: translateX(-50%); pointer-events: none; z-index: 1; filter: drop-shadow(0 9px 14px rgba(38,64,170,.2)); }
   .hero .stage svg.bf-svg { width: 100%; height: 100%; display: block; overflow: visible; }
   .heroTag { position: absolute; left: 11px; top: 10px; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; background: rgba(255,255,255,.8); backdrop-filter: blur(8px); box-shadow: 0 2px 8px rgba(54,83,190,.12); font-size: 11px; font-weight: 700; color: #2a3a8f; white-space: nowrap; }
   .heroTag i { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.16); transition: background .2s ease; }
@@ -196,9 +198,9 @@ window.__ModuleLoader__.load({
       <div class="settingRow"><label for="sensRange">麦克风灵敏度</label><input id="sensRange" type="range" min="0.6" max="2" step="0.1" value="1"></div>
     </details>
     <div class="hint" id="hint">需保持本页面打开并允许麦克风；结果会显示在桌宠气泡里并由语音念出来。</div>
-    <div class="version">BigFish Voice v${BIGFISH_VERSION} · 原创鲸鱼少女形象</div>
+    <div class="version">BigFish Voice v${BIGFISH_VERSION} · 鲸鱼女仆形象 · 悬浮图标可拖动</div>
   </section>
-  <button class="orb" id="orb" title="大肥鱼语音助手（点击展开/收起）" aria-label="大肥鱼语音助手"><span class="orbArt">${MASCOT_ORB_SVG}</span><span class="ring"></span><span class="badge"></span></button>
+  <button class="orb" id="orb" title="大肥鱼语音助手（拖动移动 · 点击展开/收起）" aria-label="大肥鱼语音助手，可拖动移动，点击展开或收起"><span class="orbArt">${MASCOT_ORB_SVG}</span><span class="ring"></span><span class="badge"></span></button>
 </div>`;
 
       document.body.appendChild(host);
@@ -217,6 +219,7 @@ window.__ModuleLoader__.load({
         speakSeq: 0, stopAudio: null, petBusy: false, petLockId: null,
         panelOpen: true, logs: [], hintTimer: null, audio: null, audioUrl: null,
         talk: 0, talkMood: '', liveTimer: null, liveUntil: 0,
+        orbPos: { x: 0, y: 0 }, orbDragging: false,
         lip: { ac: null, analyser: null, buf: null, freq: null, src: null, playing: false },
         disposed: false, raf: 0, timers: new Set(),
       };
@@ -224,11 +227,79 @@ window.__ModuleLoader__.load({
       try { if (el.voiceSel) el.voiceSel.value = S.voice; } catch { /* ignore */ }
       try { if (el.volRange) el.volRange.value = String(S.volume); if (el.volVal) el.volVal.textContent = Math.round(S.volume * 100) + '%'; } catch { /* ignore */ }
 
+      // ================= 可拖动悬浮图标 =================
+      // 图标在视口内自由拖动；位置写入 localStorage，下次打开还在原地。面板像小尾巴一样贴着图标，自动避开屏幕边缘。
+      let orbDrag = null, orbDragHandledAt = 0, panelRO = null;
+      const viewportInfo = () => ({
+        w: Math.max(ORB_SIZE + ORB_EDGE * 2, window.innerWidth || document.documentElement.clientWidth || 1280),
+        h: Math.max(ORB_SIZE + ORB_EDGE * 2, window.innerHeight || document.documentElement.clientHeight || 860),
+      });
+      function clampOrbPos(x, y) {
+        const vp = viewportInfo();
+        const w = (el.orb && el.orb.offsetWidth) || ORB_SIZE;
+        const h = (el.orb && el.orb.offsetHeight) || ORB_SIZE;
+        return {
+          x: Math.round(Math.min(Math.max(ORB_EDGE, x), vp.w - w - ORB_EDGE)),
+          y: Math.round(Math.min(Math.max(ORB_EDGE, y), vp.h - h - ORB_EDGE)),
+        };
+      }
+      function readSavedOrbPos() {
+        try {
+          const raw = JSON.parse(localStorage.getItem(KEYS.orbPos) || 'null');
+          if (raw && Number.isFinite(raw.x) && Number.isFinite(raw.y)) return raw;
+        } catch { /* ignore corrupted value */ }
+        return null;
+      }
+      function saveOrbPos() { try { localStorage.setItem(KEYS.orbPos, JSON.stringify({ x: S.orbPos.x, y: S.orbPos.y })); } catch { /* ignore */ } }
+      function layoutPanel() {
+        if (!el.panel || !S.panelOpen) return;
+        const vp = viewportInfo(), gap = 12, margin = 12;
+        const pw = el.panel.offsetWidth || Math.min(356, vp.w - 28);
+        // scrollHeight 是完整内容高度，不会被上一次拖动时临时收紧的 max-height 误导
+        const ph = Math.min(Math.max(1, el.panel.scrollHeight || el.panel.offsetHeight || 520), Math.max(120, vp.h - margin * 2));
+        // 优先和图标右缘对齐；靠左边时往右推，靠右边时往左推
+        let left = S.orbPos.x + ORB_SIZE - pw;
+        left = Math.max(margin, Math.min(left, vp.w - margin - pw));
+        // 默认在图标正上方；上方放不下时改到下方；上下都不够时选空间更大的一侧并让面板内部滚动
+        const aboveTop = S.orbPos.y - gap - ph, belowTop = S.orbPos.y + ORB_SIZE + gap;
+        let top, maxH = '';
+        if (aboveTop >= margin) top = aboveTop;
+        else if (belowTop + ph <= vp.h - margin) top = belowTop;
+        else {
+          const aboveSpace = S.orbPos.y - gap - margin, belowSpace = vp.h - margin - belowTop;
+          if (aboveSpace >= belowSpace) { maxH = Math.max(90, aboveSpace); top = S.orbPos.y - gap - Math.min(ph, maxH); }
+          else { maxH = Math.max(90, belowSpace); top = belowTop; }
+        }
+        const shownH = maxH ? Math.min(ph, maxH) : ph;
+        top = Math.max(margin, Math.min(top, vp.h - margin - shownH));
+        el.panel.style.maxHeight = maxH ? Math.floor(maxH) + 'px' : '';
+        el.panel.style.left = Math.round(left - S.orbPos.x) + 'px';
+        el.panel.style.top = Math.round(top - S.orbPos.y) + 'px';
+        el.panel.style.right = 'auto'; el.panel.style.bottom = 'auto';
+      }
+      function applyOrbPos(persist = false) {
+        S.orbPos = clampOrbPos(S.orbPos.x, S.orbPos.y);
+        if (el.wrap) { el.wrap.style.left = S.orbPos.x + 'px'; el.wrap.style.top = S.orbPos.y + 'px'; el.wrap.style.right = 'auto'; el.wrap.style.bottom = 'auto'; }
+        if (S.panelOpen) layoutPanel();
+        if (persist) saveOrbPos();
+      }
+      {
+        const vp = viewportInfo();
+        const saved = readSavedOrbPos();
+        // 默认位置沿用旧版：右下角，离右边 20px、离底边 86px
+        S.orbPos = clampOrbPos(saved ? saved.x : vp.w - 20 - ORB_SIZE, saved ? saved.y : vp.h - 86 - ORB_SIZE);
+        applyOrbPos();
+        const onViewportChange = () => applyOrbPos(true);
+        window.addEventListener('resize', onViewportChange);
+        if (typeof ResizeObserver === 'function' && el.panel) { panelRO = new ResizeObserver(() => { if (!orbDrag) layoutPanel(); }); panelRO.observe(el.panel); }
+        el.hostCleanupDrag = () => { window.removeEventListener('resize', onViewportChange); try { if (panelRO) panelRO.disconnect(); } catch { /* ignore */ } };
+      }
+
       let ac = null, mediaStream = null, sourceNode = null, procNode = null, sinkNode = null;
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, speaking: S.speaking, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length });
+      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, speaking: S.speaking, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -327,7 +398,7 @@ window.__ModuleLoader__.load({
         if (el.dot) el.dot.className = 'dot ' + cls;
         if (el.awakeTag) el.awakeTag.classList.toggle('show', S.awake && S.enabled);
         if (el.orb) {
-          const oc = 'orb ' + cls + (S.capturing && !S.speaking ? ' listening' : '') + (S.speaking ? ' speaking' : '') + (S.busy && !S.speaking ? ' thinking' : '') + (S.awake && S.phase === 'standby' && !S.capturing ? ' live' : '');
+          const oc = 'orb ' + cls + (S.capturing && !S.speaking ? ' listening' : '') + (S.speaking ? ' speaking' : '') + (S.busy && !S.speaking ? ' thinking' : '') + (S.awake && S.phase === 'standby' && !S.capturing ? ' live' : '') + (S.orbDragging ? ' dragging' : '');
           if (el.orb.className !== oc) el.orb.className = oc;
         }
         if (el.meterFill) {
@@ -922,7 +993,48 @@ window.__ModuleLoader__.load({
       }
 
       // ================= 事件绑定 =================
-      el.orb.addEventListener('click', () => { S.panelOpen = !S.panelOpen; el.panel.classList.toggle('open', S.panelOpen); if (S.panelOpen) { ensureLipEngine(); } });
+      // DSH 欢迎页/特效层在 window 捕获阶段可能吞掉落在 shadow DOM 里的 pointerdown，
+      // 因此拖动统一在 window 捕获阶段按 composedPath 识别，并主动 setPointerCapture 锁住指针。
+      const orbDown = (ev) => {
+        if (!el.orb) return;
+        const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
+        if (path.indexOf(el.orb) < 0) return;
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        if (orbDrag) return;
+        orbDrag = { id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, ox: S.orbPos.x, oy: S.orbPos.y, moved: false };
+        ev.preventDefault(); ev.stopPropagation();
+        try { el.orb.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+      };
+      const orbMove = (ev) => {
+        if (!orbDrag || ev.pointerId !== orbDrag.id) return;
+        const dx = ev.clientX - orbDrag.sx, dy = ev.clientY - orbDrag.sy;
+        if (!orbDrag.moved) {
+          if (Math.hypot(dx, dy) < 5) return;   // 手抖/轻点不算拖动
+          orbDrag.moved = true; S.orbDragging = true; orbDragHandledAt = Date.now();
+        }
+        ev.preventDefault(); ev.stopPropagation();
+        S.orbPos = clampOrbPos(orbDrag.ox + dx, orbDrag.oy + dy);
+        applyOrbPos();
+      };
+      const endOrbDrag = (ev) => {
+        if (!orbDrag || (ev && ev.pointerId !== undefined && ev.pointerId !== orbDrag.id)) return;
+        const moved = orbDrag.moved, pid = orbDrag.id;
+        orbDrag = null; S.orbDragging = false;
+        try { if (el.orb && el.orb.hasPointerCapture && el.orb.hasPointerCapture(pid)) el.orb.releasePointerCapture(pid); } catch { /* ignore */ }
+        if (moved) { orbDragHandledAt = Date.now(); applyOrbPos(true); ev && ev.stopPropagation && ev.stopPropagation(); }
+      };
+      window.addEventListener('pointerdown', orbDown, true);
+      window.addEventListener('pointermove', orbMove, { capture: true, passive: false });
+      window.addEventListener('pointerup', endOrbDrag, true);
+      window.addEventListener('pointercancel', endOrbDrag, true);
+      window.addEventListener('blur', endOrbDrag);
+      el.orb.addEventListener('lostpointercapture', endOrbDrag);
+      el.hostCleanupOrbEvents = () => { window.removeEventListener('pointerdown', orbDown, true); window.removeEventListener('pointermove', orbMove, { capture: true, passive: false }); window.removeEventListener('pointerup', endOrbDrag, true); window.removeEventListener('pointercancel', endOrbDrag, true); window.removeEventListener('blur', endOrbDrag); };
+      el.orb.addEventListener('dragstart', (ev) => ev.preventDefault());
+      el.orb.addEventListener('click', (ev) => {
+        if (Date.now() - orbDragHandledAt < 350) { ev.preventDefault(); return; }   // 刚刚是在拖动，不切换面板
+        S.panelOpen = !S.panelOpen; el.panel.classList.toggle('open', S.panelOpen); if (S.panelOpen) { ensureLipEngine(); layoutPanel(); }
+      });
       el.minBtn.addEventListener('click', () => { S.panelOpen = false; el.panel.classList.remove('open'); });
       el.toggleBtn.addEventListener('click', async () => { if (!S.enabled) { ensureLipEngine(); } if (S.enabled) { disableVoice(); } else { el.toggleBtn.disabled = true; try { await enableVoice(true); } finally { el.toggleBtn.disabled = false; } } });
       el.typeForm.addEventListener('submit', (ev) => { ev.preventDefault(); const v = (el.typeInput.value || '').trim(); if (!v) return; el.typeInput.value = ''; updateHeard('输入：' + v); ensureLipEngine(); routeUtterance(v, { typed: true }).catch((e) => addLog('system', shortErr(e))); });
@@ -958,6 +1070,8 @@ window.__ModuleLoader__.load({
         if (S.disposed) return;
         S.disposed = true;
         try { cancelAnimationFrame(S.raf); } catch { /* ignore */ }
+        try { if (typeof el.hostCleanupDrag === 'function') el.hostCleanupDrag(); } catch { /* ignore */ }
+        try { if (typeof el.hostCleanupOrbEvents === 'function') el.hostCleanupOrbEvents(); } catch { /* ignore */ }
         if (autoTimer) clearTimeout(autoTimer);
         if (S.hintTimer) clearTimeout(S.hintTimer);
         try { document.removeEventListener('keydown', onKeyDown, true); } catch { /* ignore */ }

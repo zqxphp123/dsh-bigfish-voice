@@ -5,8 +5,8 @@
 | 半 | 文件 | 职责 |
 | --- | --- | --- |
 | Host | `src/index.js` → `index.js` | 在 DSH 宿主进程内注册 `/bigfish-voice/*` 同源受认证路由；用 `sessionController` 管理一个专属会话及任务状态机 |
-| Client | `src/client.js` + `assets/mascot.svg` → `client.js` | 在网页右下角挂 Shadow DOM 浮球/面板；麦克风采集、VAD、唤醒、调桌宠识别/合成/气泡、语音会话与本地控宠；原创角色渲染与口型 |
-| 构建 | `scripts/build.mjs` | 注入版本号与原创 SVG，校验 client 注册 id 与 `package.json#name` 一致，输出根目录两个产物 |
+| Client | `src/client.js` + `assets/mascot.svg` + `assets/orb.svg` → `client.js` | 在网页挂载 Shadow DOM 可拖动悬浮头像/面板；麦克风采集、VAD、唤醒、调桌宠识别/合成/气泡、语音会话与本地控宠；鲸鱼女仆角色渲染、口型与面板跟随 |
+| 构建 | `scripts/build.mjs` | 注入版本号、角色素材与悬浮头像 SVG，校验 client 注册 id 与 `package.json#name` 一致，输出根目录两个产物 |
 
 `window.__ModuleLoader__.load({ id: 'dsh-bigfish-voice', ... })` 的 id 必须等于包名，重命名包时由构建脚本兜底检查。
 
@@ -67,17 +67,29 @@ waitSliceMs: 20000
 - `POST /dsh-pet-7340/voice/speak {text,voice}`：先要求 `content-type` 为 `audio/*`。dsh-pet 合成失败时可能返回 HTTP 200 + JSON `{ok:false}`，因此必须验头；单次 15s 超时；当前音色重试两次，再回退 `edge/zh-CN-XiaoxiaoNeural`、`edge/zh-CN-XiaoyiNeural`；成功 blob 按“音色+文本”缓存最多 24 条。
 - 气泡 `POST /dsh-pet-7340/broadcast?pet=main&surface=desktop {text,duration,anim:true}`，desktop 不匹配时退到 web surface。
 
-## 4. 原创鲸鱼少女（v0.2）
+## 4. 蓝发鲸鱼女仆与可拖动悬浮头像（v0.3）
 
-- `assets/mascot.svg`：手写矢量 Q 版角色，蓝发蓝眼、鱼鳍耳饰、星星发卡、星杖、鲸尾形蓝白领结。SVG 的 `data-mood` 控制表情组切换。
-- **六种状态**：`idle` 微笑；`listening` 星星眼专注、两侧声波弧；`thinking` 眼神游移+思考气泡；`speaking` 张嘴+音符；`needs` 星星眼期待/举杖；`error` 委屈皱眉流泪。`sleep` 由 `moodNow()` 在语音未开启时复用，并通过同一 `data-mood="sleep"` 控制闭眼/小憩样式。面板顶部 `#heroTag/#moodText` 显示状态文案（小憩中/待机中/我在听/动脑筋中/说话中 ♪/等你确认/需要帮忙）。
-- 面板 hero 区域与右下角圆形 `orb` 使用同一 SVG（orb 版删去角色外空白、裁圆并加白边与状态色环）。`--bf-talk` 自定义属性驱动 `scaleY` 嘴巴开合，面板背景有星点与装饰环。
+- **角色素材**：v0.2 的手绘蓝团子已整体替换。v0.3 按照用户提供的三视图参考，取正面 Q 版鲸鱼女仆做透明抠图（去白底与脚底灰影），保留深蓝卷长发、呆毛、白色蕾丝发箍、鲸鳍耳、深蓝长袖女仆裙、蓝钻领结蝴蝶结、白蕾丝围裙上的小鲸鱼、白裙摆、鲸尾与深蓝鞋。`assets/mascot.svg` 内嵌该透明位图（WebP data URI），在其上叠加原创 SVG 表情/氛围特效；`assets/orb.svg` 是同一角色头像的圆形裁切版（WebP data URI）。两者由 `scripts/build.mjs` 内联进 `client.js`，不依赖任何运行时外链。
+- **六种状态**：`assets/mascot.svg` 根元素 `data-mood` 控制叠加层显隐，`#stage svg.bf-svg` 与 `#orb .orbArt svg.bf-svg` 同步更新，CSS 以 `[data-mood="..."]` 驱动微动效：
+  - `idle` 困困待机（轻微呼吸浮动+星点）；`sleep` 未开启语音时打盹（缓慢起伏+渐显 Zzz）。
+  - `listening` 认真听（头侧青色声波弧扩散）。
+  - `thinking` 动脑（思考泡泡逐点出现+小星星浮动）。
+  - `speaking` 开口说话（嘴巴张合+音符/小爱心飘出，身体随语音轻摆）。
+  - `needs` 等你确认（举起的问号泡泡+星闪）。
+  - `error` 委屈出错（滤镜降饱和、眉头八字、蓝色眼泪滑落）。`moodNow()` 在语音未开启时优先用 `sleep`；面板顶部 `#heroTag/#moodText` 显示状态文案（小憩中/待机中/我在听/动脑筋中/说话中 ♪/等你确认/需要帮忙）。
+- **口型**：原参考图无嘴，v0.3 在脸部留白处叠加 SVG 小嘴：非说话状态是静态猫嘴/小圆嘴/波浪嘴/下撇嘴；`speaking` 时外层深色口腔与内层粉色舌头由 `--bf-talk`（0–1）驱动 `scaleY/scaleX`，真实张嘴。面板 hero 高 212px、角色舞台 234×234px，完整显示呆毛和全身；悬浮头像 72×72px 带白边、状态色环与小圆点徽标，无状态时淡淡呼吸，聆听/说话时扩散光环、思考时旋转光环。`docs/assets/mascot-states.png` 为六状态静态样张（默认口型按 `--bf-talk` 固定值展示）。
 - **真实口型**：
   1. 首次播放前 `ensureLipEngine()` 创建 `AudioContext + AnalyserNode(fftSize=512)` 并接到 destination。
   2. 每个 `<audio>` 经 `createMediaElementSource` 接到 analyser；`playing` 后才采样，避免报“在说话但嘴不动”。
   3. `getByteTimeDomainData` 计算 RMS → `v=clamp((rms-0.008)*4.6,0,1)`；`v<0.035` 时目标为 0（停顿闭嘴），否则 `0.08+v*0.92`。攻击系数 0.58、释放系数 0.24 平滑；TTS 结束或打断后归零。
   4. 无 WebAudio/未真正播放时回退到多正弦音节节拍 `fallbackLip(now)`，仅作降级体验。
-- `window.__bigfishVoiceDebug()` 只读返回版本/阶段/awake/busy/speaking/talk/mood/lipPlaying/lipAudioState/lipAnalyser 等，供自动化断言；teardown 时清除。
+  5. v0.3 验证：真实 TTS 播放期间采样 48 次，`--bf-talk` 出现 28 个不同量化档位、最高 0.589，`lipAudioState=running`、`lipAnalyser=true`、无页面报错。
+- **悬浮头像拖动与位置持久化**：
+  - 状态 `S.orbPos = {x,y}`（视口坐标，图标左上角）与 `S.orbDragging`；`localStorage["bigfishVoice.orbPos.v1"]` 存 `{x,y}`。首次默认右下角 `{x: vw-20-72, y: vh-86-72}`；`clampOrbPos()` 把左上角限制在 `[6, vw-72-6]×[6, vh-72-6]`（6px 边距），`window.resize` 后重新夹紧并保存。
+  - 拖动在 **window 捕获阶段** 监听 `pointerdown/move/up/cancel`，以 `ev.composedPath().includes(el.orb)` 识别落在 Shadow DOM 悬浮按钮上的事件，并调用 `ev.preventDefault()/stopPropagation()` 与 `el.orb.setPointerCapture(pointerId)`。这样可绕过 DSH 欢迎特效层在 window 阶段吞掉 pointerdown 的问题（v0.3 实测中发现并修复）；鼠标、触屏、手写笔共用 Pointer Events，`touch-action:none` 防止移动端手势滚动。
+  - 位移小于 5px 视为手抖不进入拖动；进入拖动后加 `dragging` 类（抓握手势、放大 1.07、阴影加深），移动中实时 `clampOrbPos(origin+delta)` 并写 `wrap.style.left/top`。松手时若发生过拖动才持久化并记录 `orbDragHandledAt`，随后浏览器合成的 `click` 在 350ms 内被吞掉，因此拖动不会误触面板开合；未拖动时原有点击展开/收起逻辑照常工作，`X` 仍可隐藏面板。
+  - **面板跟随 `layoutPanel()`**：用 `panel.scrollHeight` 取未受限的自然高度（避免上次限高造成测量回缩），`offsetWidth` 取实际宽度；水平方向先右缘对齐图标再夹在 `[12, vw-12-pw]`；竖直方向 gap=12、margin=12：上方放得下→放上方；否则下方放得下→放下方；上下都放不下→取空间较大一侧 `maxH=max(90, space)` 设 `panel.style.maxHeight` 并 `overflow-y:auto` 内部滚动，`top` 再夹在视口内。`ResizeObserver(panel)` 在内容高度变化（如出现 Stop 按钮、回答变长）且不在拖动中时重排。实测 1280×860：默认图标(1188,702)面板(904,74,356×616)；拖到(338,142)面板自动放下方(54,226,356×616)；拖到(639,392)时下方限高372px内部滚动；右下夹到(1202,782)面板回上方(912,154,356×616)；左上夹到(6,6)面板下方(12,90)；刷新后(6,6)仍恢复；窗口缩到1000×680 后 maxHeight 调为578px 仍全在视口内。
+  - `window.__bigfishVoiceDebug()` 新增 `orbPos:{x,y}`、`orbDragging:boolean` 供测试断言；teardown 移除 resize 监听、ResizeObserver、window 指针监听。
 
 ## 5. 本地控宠（dsh-pet 0.4.14）
 
@@ -98,7 +110,8 @@ waitSliceMs: 20000
 
 - `node --check index.js client.js`；`node scripts/build.mjs --check`。
 - `tests/ui-mascot.cjs`（可选环境变量 `DSH_COOKIE` 指向 DSH 浏览器 cookie jar，`PLAYWRIGHT_PATH`、`CHROME_PATH`、`FAKE_AUDIO`）验证：初始小憩 → 开启待机 → 打字唤醒说话时口型 JSON 值逐帧变化 → 回到已唤醒待机；`UI_FLOW_REAL=1` 时再发一条真实小任务验证 `thinking → speaking → standby`。输出在 `tests/shots/`。测试使用独立临时浏览器 profile 与静音假麦克风，不影响真实页面。
-- `tests/preview-mascot.cjs` 把原创 SVG 六种表情渲染成 `docs/assets/mascot-states.png` 与单张放大图 `mascot-big.png`。
+- `tests/ui-drag.cjs`（同样需要 `DSH_COOKIE`/`PLAYWRIGHT_PATH`/`CHROME_PATH`）在真实 DSH 页面、独立 profile 中用鼠标真实事件验证：默认锚位→拖到左上→拖到中央（面板自动限高）→拖出右下/左上边界被夹紧→单击仍可收起/展开→刷新位置保留→窗口缩小后约束；并断言无页面 error，截图输出 `tests/shots/drag-*.png`。
+- `tests/preview-mascot.cjs` 把内嵌透明角色+SVG特效的 `assets/mascot.svg` 六种表情渲染成 `docs/assets/mascot-states.png` 与单张放大图 `mascot-big.png`。
 - 排错先看 `~/.dsh/bigfish-voice/host.log`：应有 `host plugin started; route registered /bigfish-voice`、`new job`、`created session`、`job done` 等；`GET /bigfish-voice/ping` 应返回当前 `version`。
 - 页面报 `client-modules: could not load ... loaded without registering` 通常表示构建产物的注册 id 与包名不一致，重新执行 `node scripts/build.mjs` 并刷新页面。
 - 面板“识别中”没有文字：先确认 dsh-pet `/voice/hear` 可用（正常约 1s 返回）。气泡不弹但语音在播：检查桌宠 display/surface。浏览器拦截自动播放：在页面上随意点击一次或点浮球后重试。

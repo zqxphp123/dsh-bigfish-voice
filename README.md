@@ -2,7 +2,7 @@
 
 > 对 DSH 喊一声 **「大肥鱼」**，蓝发鲸鱼少女就会应你一声，把你的吩咐交给 DSH 去做，再用桌宠气泡和语音把结果带回来。
 
-一个运行在 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai) Web 端里的开源语音助手插件：**持续监听语音唤醒 → 识别并断句 → 调用独立的 DSH 助理会话执行任务（可调用电脑操作/浏览器/文件等工具）→ 桌宠气泡 + 语音播报**。内置原创鲸鱼少女形象，表情、动作和口型会跟着她自己的工作状态实时变化。
+一个运行在 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai) Web 端里的开源语音助手插件：**持续监听语音唤醒 → 识别并断句 → 调用独立的 DSH 助理会话执行任务（可调用电脑操作/浏览器/文件等工具）→ 桌宠气泡 + 语音播报**。内置可自由拖动的悬浮图标与**蓝发鲸鱼女仆**形象，表情、动作和口型会跟着她自己的工作状态实时变化。
 
 ![说话中的大肥鱼面板](docs/assets/panel-speaking.png)
 
@@ -11,13 +11,14 @@
 - **唤醒词「大肥鱼」**：浏览器本地做连续 VAD 断句与唤醒词判定（兼容“大飞鱼/肥鱼”等近音写法）；唤醒后 30 秒内可连续吩咐，说「睡觉」结束。
 - **真的交给 DSH 干活**：Host 半通过 DSH 的 `sessionController` 创建独立的「大肥鱼语音助手」会话，不打断你正在聊的会话；持久化会话 ID，旧会话失效会自动重建。
 - **桌宠气泡 + 朗读**：结果通过 `dsh-pet` 广播到桌宠气泡，同时使用桌宠的 TTS 语音念出来；支持打断播报、音量调节、音色切换、麦克风灵敏度。
-- **原创鲸鱼少女形象（v0.2）**：原创矢量 Q 版角色，不用拼接第三方素材。浮球与面板头像统一成她；六种表情状态：
-  - `待机 idle` / `小憩 sleep`（未开启语音）
-  - `聆听 listening`（麦克风正在收音）
-  - `动脑筋 thinking`（DSH 执行任务中）
-  - `说话 speaking`（TTS 播报中）
-  - `等你确认 needs`（任务需要授权/回答，提醒你去点确认）
-  - `出错 error`（TTS 或任务出错）
+- **蓝发鲸鱼女仆形象（v0.3）**：按用户提供的三视图参考重新制作 Q 版角色：深蓝卷长发与呆毛、白色蕾丝发箍、鲸鳍耳、深蓝女仆裙、白蕾丝围裙上的小蓝鲸与蓝钻蝴蝶结。面板立绘与悬浮圆形头像统一成她；六种状态各有表情与氛围特效：
+  - `待机 idle`（已唤醒待命）/ `小憩 sleep`（未开启语音，困得打盹）
+  - `聆听 listening`（麦克风正在收音，头侧出现声波弧）
+  - `思考 thinking`（DSH 执行任务中，眼神上飘、冒出思考气泡）
+  - `说话 speaking`（TTS 播报中，张嘴并冒出音符）
+  - `等你确认 needs`（任务需要授权/回答，头顶问号提醒你去点确认）
+  - `出错 error`（TTS 或任务出错，委屈掉眼泪）
+- **悬浮图标全屏可拖动（v0.3）**：按住右下角圆形头像拖到屏幕任意位置，松手后位置写入浏览器本地存储，刷新/重开仍记得；自动夹在屏幕可见边界内，窗口缩小会重新夹紧。面板会跟着图标走：优先显示在正上方，靠顶时翻到下方，靠左右边自动回推；极端位置上下都放不下时选空间更大的一侧并让面板内部滚动，始终不遮住图标。单击（不拖动）仍然展开/收起面板。
 - **真实音量驱动的口型**：说话时把 TTS 的 `Audio` 通过 WebAudio `AnalyserNode` 取时域 RMS，实时驱动 `--bf-talk` 让嘴巴开合与停顿匹配真实语音；拿不到分析器时才回退到程序化口型节拍。
 - **本地语音控宠（不消耗模型）**：明确说“桌宠/小女仆/宠物”才会走本地直通，秒控 dsh-pet 跳舞、伸懒腰、睡觉、起床等，详见下文。
 - **零额外 API Key**：识别、合成、气泡复用本机已经配置好的 DSH / dsh-pet 能力；语音指令执行沿用 DSH 当前权限策略。
@@ -26,7 +27,17 @@
 | --- | --- |
 | ![idle](docs/assets/panel-idle.png) | ![awake](docs/assets/panel-awake.png) |
 
+![说话中：真实 TTS 音量驱动的口型](docs/assets/panel-speaking.png)
+
 ![六种表情状态](docs/assets/mascot-states.png)
+
+### 拖动与跟随（v0.3）
+
+按住悬浮头像即可拖动，单击仍是展开/收起。下图是拖到左上角和屏幕中央后的实际页面截图：面板自动跟随、不越界；居中放不下完整高度时自动限高并允许内部滚动。
+
+| 拖到左上角 | 拖到屏幕中央 |
+| --- | --- |
+| ![拖到左上角](docs/assets/drag-top-left.png) | ![拖到中央](docs/assets/drag-center.png) |
 
 ## 环境要求
 
@@ -136,7 +147,7 @@ Host 的 `apply(ctx, config)` 支持在 profile 的 `cordis.patch.yml` 里按插
 ## 架构与隐私
 
 - **Host（Node，`index.js`）**：注册同源且需 DSH 认证的 `/bigfish-voice/*` 路由。`POST /command` 开始任务；插件用 `sessionController.create/prompt/wait/state/cancel` 驱动专属会话，处理 `working / needs-input / done / error / cancelled`；`GET /job?id=` 供客户端轮询，`POST /cancel` 中止。`GET /ping`、`/status` 健康与状态。卸载时中止所有等待。
-- **Client（浏览器，`client.js`）**：挂载在 Shadow DOM 中。麦克风 → `AudioContext(16k)` + `ScriptProcessor(2048)` → 自适应能量 VAD 断句 → base64 WAV 调 `dsh-pet /voice/hear` 识别 → 本地唤醒词判定 → 命令走上表 Host 路由，或本地短指令直控桌宠。
+- **Client（浏览器，`client.js`）**：挂载在 Shadow DOM 中，悬浮图标可全屏拖动并在本地持久化位置，面板随图标自动选位。麦克风 → `AudioContext(16k)` + `ScriptProcessor(2048)` → 自适应能量 VAD 断句 → base64 WAV 调 `dsh-pet /voice/hear` 识别 → 本地唤醒词判定 → 命令走上表 Host 路由，或本地短指令直控桌宠。
 - **播报**：清除 Markdown/代码块/URL，过长则句子级截断并提示详情看面板；调桌宠 `/voice/speak`，检查 `audio/*`，失败重试并回退 Xiaoxiao/Xiaoyi 音色；音频经 WebAudio 分析驱动口型，同时广播桌宠气泡（最多 150 字）。
 - **隐私**：麦克风音频只发给你本机 DSH 同源的桌宠识别接口；TTS/ASR 为桌宠配置的云端服务。没有第三方遥测、没有内置密钥、没有向作者服务器发送数据。真正干活的 DSH 会话继承你的 DSH 权限：涉及授权时会停在「等你确认」，你确认后继续。
 
@@ -147,10 +158,11 @@ Host 的 `apply(ctx, config)` 支持在 profile 的 `cordis.patch.yml` 里按插
 ```bash
 node scripts/build.mjs          # 把 src/client.js + assets/mascot.svg + package.json version 编译成 client.js；src/index.js → index.js
 node scripts/build.mjs --check  # 校验产物最新（也会检查注册 id 与 package name 一致）
-node tests/preview-mascot.cjs   # 渲染原创角色六状态预览（需本机 Playwright + Chromium）
+node tests/preview-mascot.cjs   # 渲染鲸鱼女仆六状态预览（需本机 Playwright + Chromium）
+# tests/ui-drag.cjs             # 真实 DSH 页面内验证拖动/边界夹紧/面板跟随/刷新位置记忆（需本机 DSH 登录 cookie）
 ```
 
-源码在 `src/`，根目录 `index.js`、`client.js` 是构建产物，请勿直接手改。`assets/mascot.svg` 为原创矢量角色。测试脚本在 `tests/`，需要真实 DSH 登录与麦克风权限时通过环境变量传入，不在仓库保存任何 token。
+源码在 `src/`，根目录 `index.js`、`client.js` 是构建产物，请勿直接手改。`assets/mascot.svg`（面板立绘+表情特效）与 `assets/orb.svg`（悬浮头像）内嵌透明角色素材，由构建脚本读入并内联到产物。测试脚本在 `tests/`，需要真实 DSH 登录与麦克风权限时通过环境变量传入，不在仓库保存任何 token。
 
 ## 许可
 
