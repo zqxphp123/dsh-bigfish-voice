@@ -70,19 +70,19 @@ waitSliceMs: 20000
 ## 4. 蓝发鲸鱼女仆与可拖动悬浮头像（v0.3）
 
 - **角色素材**：v0.2 的手绘蓝团子已整体替换。v0.3 按照用户提供的三视图参考，取正面 Q 版鲸鱼女仆做透明抠图（去白底与脚底灰影），保留深蓝卷长发、呆毛、白色蕾丝发箍、鲸鳍耳、深蓝长袖女仆裙、蓝钻领结蝴蝶结、白蕾丝围裙上的小鲸鱼、白裙摆、鲸尾与深蓝鞋。`assets/mascot.svg` 内嵌该透明位图（WebP data URI），在其上叠加原创 SVG 表情/氛围特效；`assets/orb.svg` 是同一角色头像的圆形裁切版（WebP data URI）。两者由 `scripts/build.mjs` 内联进 `client.js`，不依赖任何运行时外链。
-- **六种状态**：`assets/mascot.svg` 根元素 `data-mood` 控制叠加层显隐，`#stage svg.bf-svg` 与 `#orb .orbArt svg.bf-svg` 同步更新，CSS 以 `[data-mood="..."]` 驱动微动效：
-  - `idle` 困困待机（轻微呼吸浮动+星点）；`sleep` 未开启语音时打盹（缓慢起伏+渐显 Zzz）。
-  - `listening` 认真听（头侧青色声波弧扩散）。
-  - `thinking` 动脑（思考泡泡逐点出现+小星星浮动）。
-  - `speaking` 开口说话（嘴巴张合+音符/小爱心飘出，身体随语音轻摆）。
+- **六种状态**：`assets/mascot.svg` 根元素 `data-mood` 控制叠加层显隐，`#stage svg.bf-svg` 与 `#orb .orbArt svg.bf-svg` 同步更新，CSS 以 `[data-mood="..."]` 驱动微动效。**v0.3.1 起角色主体 `.bf-bob` 始终 `transform:none`，不再做整体呼吸浮动、歪头或说话弹跳；所有非说话嘴形闭合静止，只有说话嘴的 `--bf-talk` 在原地缩放**：
+  - `idle` 困困待机（星点轻微闪烁，角色与嘴静止）；`sleep` 未开启语音时闭眼小憩（渐显 Zzz，角色与嘴静止）。
+  - `listening` 认真听（只有头侧青色声波弧扩散；小嘴闭合微笑、不张嘴、不上下动）。
+  - `thinking` 动脑（只有思考泡泡与星星动；小嘴闭合静止）。
+  - `speaking` 开口说话（仅大肥鱼自己的 TTS 播放时嘴巴按真实音量原地开合，音符/小爱心飘出；身体不弹跳，嘴不上下位移）。
   - `needs` 等你确认（举起的问号泡泡+星闪）。
   - `error` 委屈出错（滤镜降饱和、眉头八字、蓝色眼泪滑落）。`moodNow()` 在语音未开启时优先用 `sleep`；面板顶部 `#heroTag/#moodText` 显示状态文案（小憩中/待机中/我在听/动脑筋中/说话中 ♪/等你确认/需要帮忙）。
-- **口型**：原参考图无嘴，v0.3 在脸部留白处叠加 SVG 小嘴：非说话状态是静态猫嘴/小圆嘴/波浪嘴/下撇嘴；`speaking` 时外层深色口腔与内层粉色舌头由 `--bf-talk`（0–1）驱动 `scaleY/scaleX`，真实张嘴。面板 hero 高 212px、角色舞台 234×234px，完整显示呆毛和全身；悬浮头像 72×72px 带白边、状态色环与小圆点徽标，无状态时淡淡呼吸，聆听/说话时扩散光环、思考时旋转光环。`docs/assets/mascot-states.png` 为六状态静态样张（默认口型按 `--bf-talk` 固定值展示）。
+- **口型**：原参考图无嘴，v0.3 在脸部留白处叠加 SVG 小嘴：非说话状态全部是闭合静止的线条嘴（待机猫嘴、小憩/聆听弯弯小嘴、思考波浪嘴、等你确认的认真小弧、出错下撇），没有任何嘴部 keyframe；`speaking` 时外层深色口腔与内层粉色舌头由 `--bf-talk`（0–1）驱动 `scaleY/scaleX`，以 `412px 497px` 为固定锚点原地张嘴。面板 hero 高 212px、角色舞台 234×234px，完整显示呆毛和全身；悬浮头像 72×72px 带白边、状态色环与小圆点徽标，无状态时淡淡呼吸，聆听/说话时扩散光环、思考时旋转光环。`docs/assets/mascot-states.png` 为六状态静态样张（默认口型按 `--bf-talk` 固定值展示）。
 - **真实口型**：
   1. 首次播放前 `ensureLipEngine()` 创建 `AudioContext + AnalyserNode(fftSize=512)` 并接到 destination。
-  2. 每个 `<audio>` 经 `createMediaElementSource` 接到 analyser；`playing` 后才采样，避免报“在说话但嘴不动”。
+  2. 每个 `<audio>` 经 `createMediaElementSource` 接到 analyser；`S.lip.playing` 仅在 `audio.play()` Promise 兑现后才置真，只有 `speaking && lip.playing` 才允许非零 `--bf-talk`。TTS 请求/缓冲期间和用户对着麦克风说话时都不驱动口型。
   3. `getByteTimeDomainData` 计算 RMS → `v=clamp((rms-0.008)*4.6,0,1)`；`v<0.035` 时目标为 0（停顿闭嘴），否则 `0.08+v*0.92`。攻击系数 0.58、释放系数 0.24 平滑；TTS 结束或打断后归零。
-  4. 无 WebAudio/未真正播放时回退到多正弦音节节拍 `fallbackLip(now)`，仅作降级体验。
+  4. 仅当浏览器没有 Analyser 且音频已真正开始播放（`speaking && lip.playing && !lip.analyser`）时，才回退到多正弦音节节拍 `fallbackLip(now)`；有 Analyser 时永远以真实波形为准，停顿即闭嘴。非说话状态 JS 也把 `--bf-talk` 强制为 0。
   5. v0.3 验证：真实 TTS 播放期间采样 48 次，`--bf-talk` 出现 28 个不同量化档位、最高 0.589，`lipAudioState=running`、`lipAnalyser=true`、无页面报错。
 - **悬浮头像拖动与位置持久化**：
   - 状态 `S.orbPos = {x,y}`（视口坐标，图标左上角）与 `S.orbDragging`；`localStorage["bigfishVoice.orbPos.v1"]` 存 `{x,y}`。首次默认右下角 `{x: vw-20-72, y: vh-86-72}`；`clampOrbPos()` 把左上角限制在 `[6, vw-72-6]×[6, vh-72-6]`（6px 边距），`window.resize` 后重新夹紧并保存。
@@ -110,6 +110,7 @@ waitSliceMs: 20000
 
 - `node --check index.js client.js`；`node scripts/build.mjs --check`。
 - `tests/ui-mascot.cjs`（可选环境变量 `DSH_COOKIE` 指向 DSH 浏览器 cookie jar，`PLAYWRIGHT_PATH`、`CHROME_PATH`、`FAKE_AUDIO`）验证：初始小憩 → 开启待机 → 打字唤醒说话时口型 JSON 值逐帧变化 → 回到已唤醒待机；`UI_FLOW_REAL=1` 时再发一条真实小任务验证 `thinking → speaking → standby`。输出在 `tests/shots/`。测试使用独立临时浏览器 profile 与静音假麦克风，不影响真实页面。
+- `tests/ui-mouth-static.cjs`（需 `DSH_COOKIE`/`PLAYWRIGHT_PATH`/`CHROME_PATH`/`FAKE_AUDIO`，假麦克风 WAV 前几秒静音、随后放一段真实唤醒语）专门防止口型“抢戏”：检查 `getComputedStyle` 与 `stage.getAnimations({subtree:true})` 以及连续帧的 bounding rect——`sleep` 只允许 Zzz 动、`idle` 只允许星点闪、`listening`（用户说话）只允许声波弧动，这三种以及播报结束后的 `idle`：`.bf-bob` 无动画且矩形完全不变、嘴为静态闭合线稿且 `--bf-talk=0`；`speaking` 时只有音符/爱心动画，主体矩形不变，`bf-talk-shape` 高度随机真实音量变化而顶端位置不动。输出 `tests/shots/v031-*.png`。
 - `tests/ui-drag.cjs`（同样需要 `DSH_COOKIE`/`PLAYWRIGHT_PATH`/`CHROME_PATH`）在真实 DSH 页面、独立 profile 中用鼠标真实事件验证：默认锚位→拖到左上→拖到中央（面板自动限高）→拖出右下/左上边界被夹紧→单击仍可收起/展开→刷新位置保留→窗口缩小后约束；并断言无页面 error，截图输出 `tests/shots/drag-*.png`。
 - `tests/preview-mascot.cjs` 把内嵌透明角色+SVG特效的 `assets/mascot.svg` 六种表情渲染成 `docs/assets/mascot-states.png` 与单张放大图 `mascot-big.png`。
 - 排错先看 `~/.dsh/bigfish-voice/host.log`：应有 `host plugin started; route registered /bigfish-voice`、`new job`、`created session`、`job done` 等；`GET /bigfish-voice/ping` 应返回当前 `version`。

@@ -423,19 +423,23 @@ window.__ModuleLoader__.load({
             if (el.heroTag) el.heroTag.className = 'heroTag ' + info.cls;
           }
           let target = 0;
-          if (S.speaking) {
-            const real = S.lip.playing ? sampleLip() : null;
-            if (real && S.lip.playing) {
+          // 口型只在大肥鱼自己的 TTS 音频“真正开始播放”后才驱动：
+          // 未唤醒、聆听用户说话、思考、等待 TTS 缓冲时一律保持闭嘴，不跟随麦克风或全屏动画乱动。
+          if (S.speaking && S.lip.playing) {
+            const real = sampleLip();
+            if (real) {
               // 真实音量：只在有声音时张嘴；停顿时快速合拢
               target = real.v < 0.035 ? 0 : Math.min(1, 0.08 + real.v * 0.92);
-            } else {
+            } else if (!S.lip.analyser) {
+              // 浏览器没有 WebAudio Analyser 时，仅在音频已开始播放后降级到节拍口型
               target = fallbackLip(now);
             }
           }
           const k = target > S.talk ? 0.58 : 0.24;
           S.talk += (target - S.talk) * k;
           if (!S.speaking && S.talk < 0.012) S.talk = 0;
-          if (el.wrap) el.wrap.style.setProperty('--bf-talk', S.talk.toFixed(3));
+          const shownTalk = (S.speaking && S.lip.playing) ? S.talk : 0;
+          if (el.wrap) el.wrap.style.setProperty('--bf-talk', shownTalk.toFixed(3));
           if (S.liveUntil && now > S.liveUntil) { S.liveUntil = 0; setLiveBubble(''); }
         }
         if (S.awake && S.enabled && !S.busy && !S.speaking && !S.recognizing && !S.petBusy && Date.now() > S.awakeUntil) {

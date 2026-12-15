@@ -38,7 +38,7 @@ function assert(cond, msg) { if (!cond) throw new Error('ASSERT: ' + msg); }
   await open();
   let st = await inspect();
   console.log('INIT', JSON.stringify({ orb: st.orbBox, panel: st.panelBox, dbg: st.dbgPos, version: st.version }));
-  assert(st.version === '0.3.0', 'version 0.3.0'); assert(st.panelOpen && st.dbgPos.x === 1188 && st.dbgPos.y === 702, 'default position');
+  assert(st.version === '0.3.1', 'version 0.3.1'); assert(st.panelOpen && st.dbgPos.x === 1188 && st.dbgPos.y === 702, 'default position');
   assert(inViewport(st.panelBox) && nonOverlap(st.orbBox, st.panelBox), 'initial panel in viewport and not covering orb');
   await page.screenshot({ path: path.join(outDir, 'drag-01-default.png') });
 
