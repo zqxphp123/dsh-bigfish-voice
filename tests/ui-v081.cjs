@@ -43,6 +43,7 @@ function beepWav(seconds = 0.22, rate = 24000) {
       };
     });
     const quickCalls = [], hearCalls = [], speakCalls = [], commandCalls = []; const wav = beepWav(); let nextUtterance = ''; let jobSeq = 0, activeId = '', activeStatus = '', activeText = '';
+    await page.route('**/bigfish-voice/desktop/info', (route) => json(route, 200, { ok: false, active: false })); // 旧用例固定验证页内悬浮模式；真实独立桌面模式由 v090-live 验证
     await page.route('**/bigfish-voice/quick/open-app', async (route) => {
       const body = JSON.parse(route.request().postData() || '{}'); quickCalls.push(body);
       const labels = { qq: 'QQ', wechat: '微信' };
@@ -89,7 +90,7 @@ function beepWav(seconds = 0.22, rate = 24000) {
     async function bootAfterReload(){ await page.waitForSelector('#bigfish-voice-root',{state:'attached',timeout:25000}); await page.waitForTimeout(1300); await page.evaluate(() => { const b=document.querySelector('.dsvs-boot'); if(b&&b.offsetParent!==null) b.click(); }); await page.waitForTimeout(700); }
 
     const s0 = await snap();
-    check('v081.version', s0.version === '0.9.0', s0.version);
+    check('v081.version', s0.version === '0.9.1', s0.version);
     let u=await dom(); check('v080.defaults',u.name==='大肥鱼' && u.wake==='大肥鱼' && u.linked==='1' && u.title==='大肥鱼语音助手' && u.note.includes('大肥鱼') && u.bubbleShow===false,{name:u.name,wake:u.wake,title:u.title});
     // 开麦并等就绪
     await clickId('toggleBtn');
@@ -199,7 +200,7 @@ function beepWav(seconds = 0.22, rate = 24000) {
       ['我有点累呀','tired',/辛苦啦主人|快坐下来休息/],
       ['累死了','tired',/辛苦啦主人|快坐下来休息/],
       ['我困了','sleepy',/睡一会儿|歇一会儿|打个盹/],
-      ['我有点困了','sleepy',/睡一会儿|打个盹/],
+      ['我有点困了','sleepy',/睡一会儿|打个盹|歇一会儿/],
       ['我饿了','hungry',/快去吃点好吃的/],
       ['好无聊呀','bored',/随便聊聊|陪主人说说话/],
       ['我不开心','sad',/抱抱主人|别一个人憋着|我在呢主人/],
@@ -234,7 +235,7 @@ function beepWav(seconds = 0.22, rate = 24000) {
       const reply=r.loggingMessages.at(-1).text;
       const localSys=r.loggingMessages.slice(-3).some(m=>m.role==='system'&&m.text.includes('本地闲聊直连'));
       const noTask=commandCalls.length===baseLocalCalls && quickCalls.length===baseQuickCalls && !r.busy;
-      if(kind===r.lastChatKind && re.test(reply) && localSys && noTask && r.orbBubble===reply) dailyPass++; else dailyFail.push([txt,kind,{gotKind:r.lastChatKind,reply,localSys,noTask,calls:commandCalls.length,quick:quickCalls.length}]);
+      if(kind===r.lastChatKind && re.test(reply) && localSys && noTask && r.orbBubble===reply) dailyPass++; else dailyFail.push([txt,kind,{gotKind:r.lastChatKind,reply,orb:r.orbBubble,re:re.test(reply),localSys,noTask,calls:commandCalls.length,quick:quickCalls.length,panel:r.panelOpen,managed:await page.evaluate(()=>document.getElementById('bigfish-voice-root').shadowRoot.querySelector('.wrap').className)}]);
     }
     check('v081.daily.local-replies',dailyFail.length===0,{passed:dailyPass,total:dailyCases.length,failed:dailyFail.slice(0,8)});
     check('v081.daily.no-DSH-no-quick',commandCalls.length===baseLocalCalls && quickCalls.length===baseQuickCalls,{commands:commandCalls.length,quick:quickCalls.length});

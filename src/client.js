@@ -223,6 +223,9 @@ window.__ModuleLoader__.load({
   /* 面板关闭时的悬浮气泡：贴在图标上/下/左/右，随位置自动换边；蓝白粗描边参考 dsh-pet 的对话泡。 */
   .orbBubble { --tail-x: 50%; --tail-y: 50%; position: absolute; left: 0; top: 0; z-index: 10; width: max-content; max-width: min(264px, calc(100vw - 24px)); padding: 10px 14px; border-radius: 20px; border: 2.5px solid #273773; background: #f9fbff; color: #1c2a5e; font-size: 13px; font-weight: 650; line-height: 1.58; letter-spacing: .12px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 10px 26px rgba(30, 52, 128, .24), inset 0 1px 0 #ffffff; opacity: 0; visibility: hidden; transform: scale(.86); transition: opacity .16s ease, transform .19s cubic-bezier(.2,.9,.3,1.2), visibility .16s; pointer-events: none; isolation: isolate; }
   .orbBubble.show { opacity: 1; visibility: visible; transform: none; }
+  /* v0.9.1：独立桌面悬浮助手接管时，隐藏页面内图标和页内气泡，避免出现两个悬浮图标 */
+  .wrap.desktop-managed .orb { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+  .wrap.desktop-managed .orbBubble { display: none !important; }
   .orbBubble::before { content: ''; position: absolute; width: 14px; height: 14px; background: #f9fbff; z-index: -1; border: 2.5px solid #273773; border-radius: 2px; box-sizing: border-box; }
   .orbBubble[data-side="above"]::before { left: var(--tail-x); bottom: -8.5px; transform: translateX(-50%) rotate(45deg); border-top: 0; border-left: 0; }
   .orbBubble[data-side="below"]::before { left: var(--tail-x); top: -8.5px; transform: translateX(-50%) rotate(45deg); border-right: 0; border-bottom: 0; }
@@ -2004,7 +2007,30 @@ window.__ModuleLoader__.load({
         ensureLipEngine();
       });
       // ---------- 独立桌面悬浮图标同步：页面同一时间只向本机 Electron helper 推送一份轻量快照 ----------
-      const desktopSync = { info: null, lastSeq: null, busy: false, lastTry: -1e9, timer: null, hidden: false };
+      const desktopSync = { info: null, lastSeq: null, busy: false, lastTry: -1e9, timer: null, hidden: false, managed: false, savedPos: null };
+      function setDesktopManaged(on) {
+        on = !!on;
+        if (desktopSync.managed === on) return;
+        desktopSync.managed = on;
+        if (el.wrap) el.wrap.classList.toggle('desktop-managed', on);
+        if (on) desktopSync.savedPos = { x: S.orbPos.x, y: S.orbPos.y };
+        else if (desktopSync.savedPos) { S.orbPos = desktopSync.savedPos; desktopSync.savedPos = null; applyOrbPos(); }
+      }
+      function syncDesktopOrbPos(p) {
+        if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || desktopSync.managed !== true) return;
+        // Electron 桌面坐标为屏幕 DIP；换算成 DSH 页面视口坐标，仅用来决定面板从哪一个方向弹出。
+        // 转换后的不可见代理点始终夹在页面视口内，保证面板完整可见；桌面图标自身位置不受影响。
+        const sx = Number.isFinite(window.screenX) ? window.screenX : 0;
+        const sy = Number.isFinite(window.screenY) ? window.screenY : 0;
+        const chromeTop = Math.max(0, (Number(window.outerHeight) || 0) - (Number(window.innerHeight) || 0));
+        const vp = viewportInfo();
+        const nx = Math.min(Math.max(Math.round(Number(p.x) - sx), 0), Math.max(0, vp.w - ORB_SIZE));
+        const ny = Math.min(Math.max(Math.round(Number(p.y) - sy - chromeTop), 0), Math.max(0, vp.h - ORB_SIZE));
+        if (Math.abs(nx - S.orbPos.x) < 0.5 && Math.abs(ny - S.orbPos.y) < 0.5) return;
+        S.orbPos = { x: nx, y: ny };
+        if (el.wrap) { el.wrap.style.left = nx + 'px'; el.wrap.style.top = ny + 'px'; el.wrap.style.right = 'auto'; el.wrap.style.bottom = 'auto'; }
+        if (S.panelOpen) layoutPanel();
+      }
       function desktopSnapshot() {
         let mood = 'sleep'; try { mood = moodNow(); } catch { /* ignore */ }
         let bubble = ''; if (!S.panelOpen) bubble = String(S.orbBubbleText || '').trim();
@@ -2032,12 +2058,17 @@ window.__ModuleLoader__.load({
           try { r = await fetch(`${desktopSync.info.url}state`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + desktopSync.info.token }, body: JSON.stringify(desktopSnapshot()), signal: ctl ? ctl.signal : undefined }); } finally { clearTimeout(to); }
           if (!r.ok) throw new Error('desktop http ' + r.status);
           const d = await r.json();
+          const helperAlive = !!(d && d.orbVisible !== false);
+          if (d && (d.version || d.pos || typeof d.clickSeq === 'number')) {
+            setDesktopManaged(helperAlive);
+            if (helperAlive) syncDesktopOrbPos(d.pos);
+          }
           if (typeof d.clickSeq === 'number') {
             if (desktopSync.lastSeq === null) desktopSync.lastSeq = d.clickSeq;
             else if (d.clickSeq > desktopSync.lastSeq) { desktopSync.lastSeq = d.clickSeq; try { window.focus(); } catch { /* ignore */ } el.orb.click(); }
             else desktopSync.lastSeq = d.clickSeq;
           }
-        } catch { desktopSync.info = null; desktopSync.lastTry = performance.now(); }
+        } catch { desktopSync.info = null; setDesktopManaged(false); desktopSync.lastTry = performance.now(); }
         finally { desktopSync.busy = false; }
       }
       desktopSync.timer = setInterval(desktopTick, 55);
@@ -2098,7 +2129,7 @@ window.__ModuleLoader__.load({
         try { if (typeof el.hostCleanupDrag === 'function') el.hostCleanupDrag(); } catch { /* ignore */ }
         try { if (typeof el.hostCleanupOrbEvents === 'function') el.hostCleanupOrbEvents(); } catch { /* ignore */ }
         if (autoTimer) clearTimeout(autoTimer);
-        try { if (desktopSync.timer) clearInterval(desktopSync.timer); desktopSync.timer = null; if (desktopSync.info) fetch(`${desktopSync.info.url}hide`, { method: 'POST', headers: { 'Authorization': 'Bearer ' + desktopSync.info.token }, keepalive: true }).catch(() => {}); } catch { /* ignore */ }
+        try { setDesktopManaged(false); if (desktopSync.timer) clearInterval(desktopSync.timer); desktopSync.timer = null; if (desktopSync.info) fetch(`${desktopSync.info.url}hide`, { method: 'POST', headers: { 'Authorization': 'Bearer ' + desktopSync.info.token }, keepalive: true }).catch(() => {}); } catch { /* ignore */ }
         if (S.hintTimer) clearTimeout(S.hintTimer);
         clearCancelConfirm();
         try { document.removeEventListener('keydown', onKeyDown, true); } catch { /* ignore */ }

@@ -9,7 +9,7 @@ const os = require('node:os');
 const http = require('node:http');
 const crypto = require('node:crypto');
 
-const VERSION = process.env.BIGFISH_DESKTOP_VERSION || '0.9.0';
+const VERSION = process.env.BIGFISH_DESKTOP_VERSION || '0.9.1';
 const DATA_DIR = process.env.BIGFISH_DESKTOP_DATA_DIR || path.join(os.homedir(), '.dsh', 'bigfish-voice', 'desktop');
 try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch { /* ignore */ }
 app.setPath('userData', DATA_DIR);
@@ -109,7 +109,7 @@ function startServer() {
     if (req.method === 'POST' && u.pathname === '/state') {
       let body = ''; let tooBig = false;
       req.on('data', (c) => { body += c; if (body.length > 65536) { tooBig = true; req.destroy(); } });
-      req.on('end', () => { if (tooBig) return; try { lastState = { ...sanitizeState(JSON.parse(body)), version: VERSION }; pushState(); } catch { /* ignore malformed */ } json(200, { ok: true, clickSeq, version: VERSION }); });
+      req.on('end', () => { if (tooBig) return; try { lastState = { ...sanitizeState(JSON.parse(body)), version: VERSION }; pushState(); } catch { /* ignore malformed */ } json(200, { ok: true, clickSeq, version: VERSION, pos, placement: placementFor(), orbVisible: !!(orbWin && orbWin.isVisible()), bubbleVisible: !!(bubbleWin && bubbleWin.isVisible()) }); });
       return;
     }
     if (req.method === 'POST' && u.pathname === '/hide') { lastState = { ...lastState, bubble: '' }; pushState(); return json(200, { ok: true }); }
