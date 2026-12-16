@@ -310,7 +310,7 @@ window.__ModuleLoader__.load({
         custom: { ready: {}, recordings: [], active: 'default' },
         previewId: '', previewAudio: null,
         lip: { ac: null, analyser: null, buf: null, freq: null, src: null, playing: false },
-        disposed: false, raf: 0, timers: new Set(),
+        disposed: false, raf: 0, timers: new Set(), lastChatKind: '', lastChatText: '',
         awaitingCancel: false, cancelConfirmReadyAt: 0, cancelConfirmTimer: null,
       };
       if (el.sensRange) el.sensRange.value = String(S.sens);
@@ -346,22 +346,77 @@ window.__ModuleLoader__.load({
         return pick(sleepLines());
       }
       function isWakeFillerRest(rest) { return !rest || (rest.length <= 6 && /^(呀|啊|呢|吗|喂|嗯|哦|呐|啦|哈喽|嗨|在吗|在不在|在干嘛|在么|在嘛|起床了|醒醒|快出来|快醒醒|出来)+$/.test(rest)); }
+      // 轻量本地意图门控：只拦“要去做事/查询/操作”的明确动词，不把“今天天气真好”这类感叹误送大模型。
+      function looksLikeTaskUtterance(t) {
+        return /(?:帮我|帮忙|替我|请你|麻烦你|给我把|给我去|去把|把.{1,18}?(?:打开|关|调|删|发|改|放|设|查|写|弄))|(?:打开|开启|启动|运行|关闭|关掉|关了|退出|搜索|搜一下|搜一搜|搜下|查一下|查一查|查查|查询|查找|查天气|查资料|查邮件|查日程|下载|上传|发送|发给|发消息|发邮件|发微信|发短信|打电话|拨号|删除|删掉|新建|创建|修改|改成|设置|设成|提醒我|提醒一下|定个|定闹钟|播放|放一首|放首歌|放个|来一首|来首歌|写一|写个|写封|写篇|写份|总结|翻译|计算|算一下|算算|看看|查看|看一下|检查|整理|列出|截图|截屏|录屏|拍照|移动|移到|跑到|往右|往左|往上|往下|调高|调低|音量|静音|关机|重启|锁屏|安装|卸载|给我买|给我订|订票|订餐|挂号|预约)/.test(t);
+      }
+      // 没有明确任务动词、也像一句随口分享/提问的，归为“泛闲聊”：本地积极倾听，立刻出声。
+      function looksLikeCasualShare(t) {
+        if (!t || t.length > 24) return false;
+        if (/什么|怎么|为什么|为何|如何|哪些|哪个|哪里|哪儿|多少|几点|几号|几岁|多大|多久|多长|多远|谁|哪|吗|么|是否|能不能|可不可以|会不会|有没有|可以帮我|能不能帮/.test(t)) return false;
+        if (/[?？]/.test(t)) return false;
+        return /[我你他她它咱大家今天明昨天现在这那真太很好啊呀吧呢哈嗯嘿哎]/.test(t);
+      }
       function matchSmallTalk(norm) {
-        let t = String(norm || ''); if (!t) return '';
-        // 允许口语尾巴：你好呀 / 谢谢啦 / 在吗在吗（重复也去掉）
-        const baseT = t.replace(/(?:呀|啊|哦|嘛|呢|啦|哈|哟|牙|呐)+$/u, '');
-        if (baseT) t = baseT;
-        if (/^(你好|您好|哈喽|哈啰|嗨|嘿|hello|hi|hey|早上好|早安|上午好|中午好|下午好|晚上好|在吗|在不在|在么|在嘛|你醒了吗|醒了吗|你还在吗|还能听到吗|能听到吗|听得到吗)$/.test(t)) return 'greet';
-        if (/^(你好吗|您好吗|最近怎么样|最近好吗|你今天好吗|今天好吗|心情怎么样|你还好吗|过得好吗|今天开心吗)$/.test(t)) return 'how';
-        if (/^(谢谢|谢谢你|谢啦|多谢|感谢|感谢你|辛苦了|辛苦啦|麻烦你了|太谢谢你了|不客气|不用谢|别客气|thankyou|thanks)$/.test(t)) return 'thanks';
-        if (/^(我爱你|我喜欢你|好喜欢你|想你|我想你了|想你啦|最喜欢你了)$/.test(t)) return 'love';
-        if (/^(你真可爱|你好可爱|你好萌|你真萌|你太可爱了|你太萌了|好可爱呀你)$/.test(t)) return 'cute';
-        if (/^(你真棒|真棒|你好棒|太棒了|你真聪明|真聪明|你好聪明|干得好|干得漂亮|做得好|不错|厉害|你真厉害|你好厉害|真乖|好乖|你真好)$/.test(t)) return 'praise';
-        if (/^(你是谁|你叫什么|你叫什么名字|你的名字是什么|你叫啥|你是什么|介绍一下你自己)$/.test(t)) return 'who';
-        if (/^(你会什么|你能做什么|你会做什么|你能干什么|你有什么功能|你有什么本领|你能帮我做什么|你会干什么)$/.test(t)) return 'ability';
-        if (/^(我回来了|我回来啦|我来了|我来啦|回来了|回来啦)$/.test(t)) return 'imback';
-        // 含糊口误 / 语气词 / 简单应答：本地确认一下即可，不把「嗯…那个…好」交给 DSH，更不说“这就去办”。
-        if (/^(?:(?:嗯+|恩+|哦+|噢+|啊+|呃+|额+|唉+|诶+|哎+|好|好的|好哒|好滴|好嘞|好吧|行|行吧|行呀|可以|对|对呀|是|是的|知道了|明白了|明白|懂了|懂啦|收到|那个|这个|就是|然后|那|嘛|呢|吧|呀|啊|哦|ok|okay|oh|well|um+|uh+))+$/.test(t)) return 'ack';
+        const raw0 = String(norm || ''); if (!raw0) return '';
+        // 允许口语尾巴：你好呀 / 谢谢啦 / 随便聊聊吧 / 你在干嘛呢
+        // 逐字剥句尾语气词；但“干嘛”的“嘛”是词的一部分（你在干嘛呀 → 你在干嘛），不能剥掉。
+        let t = raw0; while (t.length > 1 && /[呀啊哦嘛呢啦哈哟牙呐吧呗咯喽嗷喔哇嘞哒滴]$/u.test(t) && !/干嘛$/u.test(t)) t = t.slice(0, -1);
+        // 纯应答/语气词先判：嗯…那个…好 / 好的 / 行吧 / 嗯呐
+        const ACK_RE = /^(?:(?:嗯+|恩+|哦+|噢+|啊+|呃+|额+|唉+|诶+|哎+|好|好的|好哒|好滴|好嘞|好吧|好嘛|好呀|好哦|嗯呐|嗯哼|行|行吧|行呀|可以|可以呀|对|对呀|是|是的|得嘞|收到|那个|这个|就是|然后|那|嘛|呢|吧|呀|啊|哦|ok|okay|oh|well|um+|uh+))+$/;
+        // 对话追问：必须先于 ACK 判断；否则“然后呢”剥掉“呢”变成“然后”会被误当成纯应答。
+        if (/^(?:然后|后来|接下来|还有|继续|接着说|你说|你觉得|你继续说|继续说|后来怎么样了|然后怎么样了)$/.test(t)) return 'followup';
+        if (ACK_RE.test(t) || ACK_RE.test(raw0)) return 'ack';
+        // 去掉常见句首语气与礼貌开场：“嗯…那你现在在干嘛呀” → “你现在在干嘛”
+        const lead = /^(?:嗯+|恩+|啊+|诶+|哎+|哎呀|哎哟|唉|那个|就是说?|然后|那|还有|话说|请问|想问一下|我想问一下|我想问|问一下|我就想知道|想知道)+/u;
+        let c = t.replace(lead, '');
+        if (!c) return 'ack';
+
+        // —— 原有日常类别（回复文案保持稳定）——
+        if (/^(?:你好|您好|哈喽|哈啰|嗨|嘿|hello|hi|hey|早上好|早安|早|上午好|中午好|午安|下午好|晚上好|在吗|在不在|在么|在嘛|你醒了吗|醒了吗|你还在吗|还在吗|还能听到吗|能听到吗|可以听到吗|听得到吗|能听见吗|你能听到吗|你好哇|哈喽哇|嗨嗨|哈喽哈喽|hihi|hellohello)$/.test(c)) return 'greet';
+        if (/^(?:你好吗|您好吗|最近怎么样|最近好吗|你今天好吗|今天好吗|心情怎么样|心情好吗|你还好吗|过得好吗|今天开心吗|今天过得怎么样|今天过得如何|今天过得还好吗|过的怎么样|最近过得好吗|今天心情好吗|你现在好吗)$/.test(c)) return 'how';
+        if (/^(?:谢谢|谢谢你|谢啦|谢了|多谢|感谢|感谢你|感谢感谢|非常感谢|太感谢了|太感谢你了|太感谢你啦|辛苦了|辛苦啦|辛苦你了|麻烦你了|太谢谢你了|真是太谢谢你了|谢天谢地|不客气|不用谢|别客气|不用客气|不客气啦|thankyou|thanks|thankyouverymuch)$/.test(c)) return 'thanks';
+        if (/^(?:我爱你|我喜欢你|好喜欢你|喜欢你|想你|我想你了|想你啦|想你了|最喜欢你了|我最喜欢你了|爱你|爱你哦|爱你哟|好爱你|超爱你|超喜欢你|好想你)$/.test(c)) return 'love';
+        if (/^(?:想我没|想我了吗|你想我了吗|你有没有想我|有没有想我|想不想我|你爱我吗|你爱不爱我|爱不爱我|喜欢我吗|你喜不喜欢我|你最喜欢谁|你最喜欢什么)$/.test(c)) return 'miss';
+        if (/^(?:你真可爱|你好可爱|你好萌|你真萌|你太可爱了|你太萌了|好可爱呀你|好可爱|真可爱|好萌|太萌了|萌死了|可爱|你好漂亮|你真漂亮|你真美|你好美|你好乖|好乖|真乖|你打扮得真好看|你真好看)$/.test(c)) return 'cute';
+        if (/^(?:你真棒|真棒|你好棒|太棒了|真棒呀|你真聪明|真聪明|你好聪明|干得好|干得漂亮|做得好|做得不错|不错|很不错|真不错|厉害|你真厉害|你好厉害|太厉害了|太厉害啦|好厉害|真乖|好乖|你真好|太好了|太优秀了|好优秀|优秀|好样的|棒棒哒|棒棒的|给你点赞|点赞|太牛了|真牛|牛啊|好牛|牛|好能干|真能干|好贴心|真贴心|好聪明|真了不起|了不起|佩服佩服|佩服|你太强了|好强|太强了)$/.test(c)) return 'praise';
+        if (/^(?:你是谁|你叫什么|你叫什么名字|你的名字是什么|你叫啥|你叫什么呢|你是什么|你是什么人|你是哪位|介绍一下你自己|介绍下你自己|自我介绍|说说你自己|你自我介绍一下)$/.test(c)) return 'who';
+        if (/^(?:你会什么|你能做什么|你会做什么|你能干什么|你会干什么|你能干嘛|你能干啥|你会干啥|你有什么功能|你有什么本领|你有什么用|你的功能是什么|你能帮我做什么|你能帮我什么|你可以做什么|你可以干什么|你都会些什么|你都会什么|你有哪些功能)$/.test(c)) return 'ability';
+        if (/^(?:我回来了|我回来啦|我来了|我来啦|回来了|回来啦|我到家了|到家了|我到家啦|我下班了|下班了|下班啦|我放学了|放学了|我放学回来了|我下班回来了|我回来喽|我回来了呀)$/.test(c)) return 'imback';
+
+        // —— 新增：闲聊邀请 / 在干嘛 / 饮食作息 / 身份小问题 ——
+        if (/^(?:随便聊聊|聊聊天|聊会儿天|聊会天|聊一聊|聊一下|聊聊|陪我聊聊|陪我聊聊天|陪我聊会天|陪我聊一会儿|陪我聊会儿|陪我聊一会|陪我聊聊吧|陪我聊天|跟我聊聊天|跟我聊聊|和我聊聊天|和我聊聊|我们聊聊|我们聊聊天|咱们聊聊|咱们聊聊天|说说话|陪我说话|陪我说说话|和我说说话|跟我说说话|跟我说话|跟我说说|找我聊聊|找人聊聊|想找人聊天|想聊聊天|我想聊天|我想聊聊天|聊点什么|说点什么|来聊聊天|来聊会儿|谈谈心|谈心|唠唠嗑|唠嗑|摆摆龙门阵|开启聊天模式|和我说说|跟我说说心里话|说给我听|说给我听听|我给你说个事|我跟你说个事)$/.test(c)) return 'chat';
+        if (/^(?:你在干嘛|你在干什么|你在做什么|你在做啥|你在干啥|你在忙什么|你在忙啥|你在忙吗|你在忙不忙|你忙吗|你忙不忙|你干嘛|你干嘛呢|你干什么|你干什么呢|你干啥|你干啥呢|你做什么|你做啥|你忙什么|你忙啥|干嘛呢|干嘛呀|干啥呢|干什么呢|做什么呢|做啥呢|忙什么呢|忙啥呢|忙什么|忙啥|忙不忙|忙吗|在干嘛|在干什么|在做什么|在做啥|在干啥|在忙吗|在忙什么|在忙啥|在忙什么呢|在忙啥呢|现在在干嘛|现在在做什么|你现在在干嘛|你现在在做什么|你现在在忙什么|你在玩什么|你在玩啥|你在想什么|你在想啥|你想什么呢|在想什么呢)$/.test(c)) return 'doing';
+        if (/^(?:你吃饭了吗|你吃饭了没|吃饭了吗|吃饭了没|吃了吗|你吃了吗|你吃过饭了吗|你吃过饭没|你吃过了吗|吃过饭了吗|吃过饭没|吃过饭了没|你今天吃饭了吗|你午饭吃了吗|你晚饭吃了吗|你早饭吃了吗|你饿了吗|你饿不饿|饿了吗|饿不饿|你吃饭了没有|你吃没吃饭|你吃饭没有|你喜欢吃什么|你爱吃什么|你喜欢吃啥|你爱吃啥|你喜欢喝什么|你爱喝什么|你吃什么呢|你在吃什么|你喜欢什么食物|你喜欢什么水果|你喜欢什么零食|你喜欢什么饮料|你喜欢喝茶吗|你喜欢喝咖啡吗)$/.test(c)) return 'food';
+        if (/^(?:你在哪里|你在哪儿|你在哪|你在哪呢|你住在哪里|你住哪里|你住在哪儿|你住哪儿|你住哪|你家在哪|你家在哪里|你的家在哪里|你在什么地方|你现在在哪里|你现在在哪|你从哪里来|你来自哪里|你是哪里人|你老家在哪|你的家在哪|你的窝在哪|你在哪个房间|你是不是在我电脑里)$/.test(c)) return 'where';
+        if (/^(?:你是真人吗|你是真人|你是机器人吗|你是机器人|你是ai吗|你是不是ai|你是不是机器人|你是人工智能吗|你是人工智能|你是ai助手吗|你是程序吗|你是软件吗|你是虚拟人吗|你是数字人吗|你是真的吗|你是一个程序吗|你是活的吗|你有生命吗|你是人类吗)$/.test(c)) return 'identity';
+        if (/^(?:你多大了|你今年多大|你几岁|你几岁了|你今年几岁|你的年龄是多少|你年龄多大|你年龄多大呀|你的生日是什么时候|你的生日是哪天|你什么时候生日|你什么时候出生的|你出生多久了|你几月几号生日|你属什么的)$/.test(c)) return 'age';
+        if (/^(?:你是男孩还是女孩|你是男是女|你是男生还是女生|你是女孩吗|你是女孩子吗|你是女生吗|你是小姐姐还是小哥哥|你是小哥哥还是小姐姐|你是姐姐还是妹妹|你是弟弟还是妹妹|你是小妹妹吗|你是小帅哥吗|你是女孩子吧|你是男孩子吧)$/.test(c)) return 'gender';
+        if (/^(?:我喜欢什么颜色|你最喜欢什么颜色|你喜欢什么颜色|你爱什么颜色|你喜欢什么花|你喜欢什么季节|你喜欢什么动物|你喜欢什么运动|你喜欢什么歌|你喜欢什么电影|你喜欢什么书|你有什么爱好|你的爱好是什么|你喜欢做什么|你平时喜欢做什么|你平时都在干嘛|你平时干什么|你靠什么生活|你的梦想是什么|你有什么梦想|你最想要什么|你害怕什么|你喜欢下雨吗|你喜欢下雪吗|你喜欢晴天吗|你喜欢大海吗)$/.test(c)) return 'prefer';
+        if (/^(?:你会唱歌吗|你能唱歌吗|会唱歌吗|给我唱首歌|给我唱一首歌|唱首歌|唱一首歌|唱首歌给我听|唱给我听|来首歌|来一首歌|来首歌听听|唱一个|唱两句|唱一段|唱歌|唱吧|唱首歌吧|露一手唱歌|你唱歌好听吗|你声音真好听|你声音好好听|你声音真甜|你声音好甜|你说话真温柔|你声音真好听呀)$/.test(c)) return 'sing';
+        if (/^(?:给我讲个故事|讲个故事|讲一个故事|说个故事|讲个故事给我听|能讲个故事吗|可以讲个故事吗|你会讲故事吗|给我讲故事|讲故事|给我讲睡前故事|讲个睡前故事|讲一个睡前故事|睡前故事|哄我睡觉|哄哄我睡觉|给我讲个童话故事|讲个童话故事)$/.test(c)) return 'story';
+        if (/^(?:给我讲个笑话|讲个笑话|说个笑话|来个笑话|讲笑话|说笑话|讲个冷笑话|来个冷笑话|说个冷笑话|给我说个冷笑话|来个冷笑话吧|逗我笑|逗逗我|逗我开心|来点好笑的|讲一个好笑的|来个段子|说个段子|讲段子|讲一个段子|给我来点搞笑的|讲个搞笑的|说点好玩的|来点乐子|有什么好玩的|有什么好笑的|说个好玩的)$/.test(c)) return 'joke';
+        if (/^(?:求抱抱|抱抱我|抱抱|抱一下|抱一抱|要抱抱|给我抱抱|给个抱抱|摸摸头|摸摸我的头|摸摸我|摸摸|拍一拍|拍一拍我|安慰我|安慰安慰我|快安慰我|安慰一下我|安慰一下|夸夸我|夸夸人家|夸我|表扬我|表扬表扬我|鼓励我|鼓励鼓励我|给我点鼓励|想要鼓励|求安慰|求表扬|求夸奖|求鼓励|想听你夸我|亲亲|亲亲我|么么哒|贴贴|想贴贴|要贴贴|靠靠|靠靠你|让我靠一下)$/.test(c)) return 'comfort';
+        if (/^(?:我)?(?:今天|最近|这几天|现在)?(?:上班|工作|学习|干活|加班|忙了一天)?(?:真的|实在|觉得|感觉|有点|有些|好|太|超|真)?(?:累|疲惫|疲倦)(?:了|啦|死了|死我了|死啦|坏了|趴了|得不行|得慌)?$/.test(c) || /^(?:心累|上班累|工作累|学习累|我觉得好累|我感觉好累)$/.test(c)) return 'tired';
+        if (/^(?:我好困|好困|困死了|困死我了|太困了|我太困了|困得不行|困得睁不开眼|我困了|我困啦|今天好困|我有点困|我有点困了|我现在好困|我现在很困|我快困死了|哈欠|哈欠连天|打哈欠了|我想打瞌睡|眼皮打架了)$/.test(c)) return 'sleepy';
+        if (/^(?:我好饿|好饿|饿死了|饿死我了|我饿了|我饿啦|肚子饿了|肚子好饿|我肚子饿|我肚子好饿|饿得不行|饿扁了|饿坏了|我想吃东西|好想吃东西|想吃夜宵|想吃零食|想吃好吃的|嘴馋了|好吃的)$/.test(c)) return 'hungry';
+        if (/^(?:好无聊|我好无聊|无聊|无聊死了|无聊死了呀|真无聊|太无聊了|好没意思|没意思|真没意思|没事干|没事做|不知道干嘛|不知道干什么|不知道做什么|不知道做什么好|不知道干嘛好|好闲|闲得发慌|闲得无聊|闲死了|我在发呆|我在摸鱼|我在打发时间)$/.test(c)) return 'bored';
+        if (/^(?:我不开心|不开心|好难过|难过|我难过|我很难过|好伤心|伤心|我伤心|心情不好|我心情不好|心情糟透了|心情很差|烦躁|好烦|烦死了|烦死我了|我好烦|我好烦躁|压力好大|我压力好大|压力山大|好焦虑|我焦虑|好郁闷|郁闷|好委屈|委屈|我哭了|哭了|我想哭|想哭|心里难受|好难受|我很难受|有点难受|我好难过|好沮丧|沮丧|好失落|失落|我好委屈|我好害怕|我害怕|好怕|我好担心|我担心|我紧张|好紧张|我心累|心好累|心情低落|emo了|我emo了|我真的会谢|我崩溃了|崩溃了|快崩溃了)$/.test(c)) return 'sad';
+        if (/^(?:我太开心了|太开心了|我好开心|我很开心|好开心|我今天好开心|我今天很开心|我今天太开心了|今天超级开心|我今天超级开心|真开心|开心|我开心|开心死了|今天真开心|今天好开心|今天太开心了|太高兴了|好高兴|我很高兴|我太高兴了|真高兴|今天真高兴|开心极了|高兴极了|乐死了|美滋滋|心里美滋滋|今天真美好|今天太美好了|今天真不错|今天太爽了|我成功了|我做到了|我通过了|我考过了|我考上了|我被录取了|我中奖了|我升职了|我加薪了)$/.test(c)) return 'happy';
+        if (/^(?:我太幸运了|好幸运|我真幸运|今天真幸运|太走运了|好走运|今天运气真好|今天真走运|太棒了|太棒啦|太好了|太好了呀|真好啊|真好|真好呀|好幸福|我很幸福|太幸福了|好满足|好惬意|好舒服|真舒服|太舒服了|好放松|终于放松了|我放松了|太爽了|好爽|我发财了|今天发财了|今天收获满满|今天真充实|今天很充实)$/.test(c)) return 'yay';
+        if (/^(?:对不起|抱歉|不好意思|不好意思呀|真不好意思|真的很抱歉|很抱歉|sorry|我错了|是我错了|我错啦|原谅我|请原谅我|别生气了|别生我气|不怪你|这不怪你|我不介意|别担心|不用担心|不要紧|不要紧的|没关系的|没事|没事的|没事呀|没关系|没关系啦|小事情|这没什么|没什么|没什么大不了)$/.test(c)) return 'reassure';
+        if (/^(?:真的吗|真的假的|真的呀|真的么|你不会骗我吧|你确定吗|确定吗|你确定|是真的吗|不会吧|不会吧不会吧|当真|你认真的吗|你认真的|开什么玩笑|骗人的吧|我不信|我不相信|怎么可能|不可能吧|太不可思议了|神了|神了呀|绝了|绝绝子)$/.test(c)) return 'really';
+        if (/^(?:我不舒服|我有点不舒服|我今天有点不舒服|我今天不舒服|我现在不舒服|我现在有点不舒服|我觉得有点不舒服|我身体不舒服|我全身不舒服|我浑身不舒服|我人不舒服|我难受|我有点难受|我生病了|我病了|我感冒了|我好像感冒了|我发烧了|我好像发烧了|我头疼|我头痛|我头有点疼|我头好疼|我肚子疼|我肚子痛|我胃疼|我胃痛|我嗓子疼|我嗓子痛|我喉咙疼|我咳嗽了|我在咳嗽|我鼻塞了|我流鼻涕了|我过敏了|我眼睛疼|我牙疼|我腰疼|我腿疼|我落枕了)$/.test(c)) return 'unwell';
+        if (/^(?:我睡不着|睡不着|我失眠了|失眠了|我睡不著|睡不著|我翻来覆去睡不着|我睡不着怎么办|晚上睡不着|我晚上睡不着|我半夜醒了|我早醒了|我睡眠不好)$/.test(c)) return 'insomnia';
+        if (/^(?:你会生气吗|你生气了吗|你生气啦|你生我气了吗|你讨厌我吗|你烦我吗|你嫌我烦吗|你会不会觉得我烦|我是不是很烦|我是不是很笨|我是不是很没用|我是不是很糟糕|我好笨|我好笨啊|我真笨|我真没用|我好没用|我太糟糕了|我什么都做不好|我觉得自己好差劲|我觉得自己很失败|我失败了|我搞砸了|都是我的错|我又做错了|我做得不好|我好差劲|我讨厌我自己)$/.test(c)) return 'selfdoubt';
+        if (/^(?:你开心吗|你高兴吗|你快乐吗|你今天开心吗|你今天高兴吗|你幸福吗|你过得好吗|你最近过得好吗|你最近开心吗|你今天心情好吗|你心情好吗|你觉得幸福吗|你对现在满意吗|你喜欢现在的生活吗|你喜欢我吗|你现在开心吗)$/.test(c)) return 'myfeel';
+        // 直接问现在几点/日期：纯本地 Date，零延迟、零模型调用。
+        if (/^(?:现在几点|现在几点了|现在什么时间|现在什么时间了|几点了|几点钟了|几点了呀|现在几点钟|现在几点钟了|告诉我现在几点|报时|报个时|现在是什么时候|今天几号|今天几号了|今天几月几号|今天几月几日|今天是什么日期|今天日期是多少|今天的日期是什么|今天是几月几号|今天几号呀|今年是哪一年|今年是哪年|今年是什么年|今年几几年)$/.test(c)) return /几点|时间|几点钟|报时|报个时/.test(c) ? 'time' : 'date';
+        if (/^(?:今天星期几|今天周几|今天礼拜几|今天星期几呀|今天周几呀|今天礼拜几呀|现在是星期几|今天是什么星期|今天星期几了|今天周几了|这周星期几|今天礼拜几啊|今天是周几|今天是星期几|今天是礼拜几)$/.test(c)) return 'weekday';
+
+        // —— 非模板的随口分享：若没有任务意图，就本地接话。 ——
+        if (looksLikeTaskUtterance(c)) return '';
+        if (looksLikeCasualShare(raw0)) return 'listen';
         return '';
       }
       function smallTalkReply(kind) {
@@ -371,16 +426,48 @@ window.__ModuleLoader__.load({
           case 'how': return '我很好呀，谢谢主人关心～主人今天过得怎么样？';
           case 'thanks': return '不客气呀，能陪着主人我就很开心啦～';
           case 'love': return '嘿嘿，我也最喜欢主人啦～';
+          case 'miss': return pick(['当然想啦，我一直都在这儿惦记着主人呢～', '想呀想呀，主人有没有想我呀？']);
           case 'cute': return '谢谢主人夸奖～主人今天也很有精神呀。';
           case 'praise': return '嘿嘿，谢谢主人夸奖，我会继续努力的～';
           case 'who': return `我是${name}，主人的贴心语音小助手呀～`;
           case 'ability': return '我可以陪主人聊聊天，也可以直接打开常用应用、指挥桌宠往左往右走；遇到复杂的事情，还能交给 DSH 帮主人办妥～';
           case 'imback': return '欢迎回来，主人～我在呢。';
           case 'ack': return '嗯嗯，主人～我在听呢。';
+          case 'chat': return pick(['好呀，主人想聊点什么？今天有没有什么开心的事想和我分享呀？', '好呀，我最喜欢陪主人聊天啦～今天过得怎么样？', '当然好啦，主人想聊什么都可以，我一直在听呢～']);
+          case 'doing': return pick(['我在陪主人呀～顺便竖着耳朵等主人跟我说话呢。', '没忙什么呀，我就在这儿安安静静地陪着主人呢～', '我在待命呀，只要主人叫我，我马上就到～']);
+          case 'food': return pick(['我不用吃饭呀，我是一只充充电就元气满满的小鲸鱼～主人吃过饭了吗？', '我不挑食也不吃饭，只要主人记得按时吃饭、照顾好自己就好啦～']);
+          case 'where': return '我就住在主人的电脑屏幕里呀，右下角那个圆圆的头像就是我～';
+          case 'identity': return '我是住在电脑里的贴心小助手呀，没有实体，但陪着主人的心意是真的～';
+          case 'age': return '我是刚诞生不久的小鲸鱼呀，年龄嘛，永远十八岁！';
+          case 'gender': return '我是蓝发鲸鱼小女仆呀，是女孩子哦～';
+          case 'prefer': return pick(['我最喜欢蓝色啦，像大海和我的鲸鱼尾巴一样～', '我喜欢大海，也喜欢大海一样安静陪着我的主人呀～']);
+          case 'sing': return '我唱歌有点跑调，怕把主人逗笑啦～不过我可以陪主人听喜欢的歌！';
+          case 'story': return `好呀，从前有只小鲸鱼，每天守在屏幕里等主人叫她。只要主人一喊「${wakeWord()}」，她就立刻游出来～`;
+          case 'joke': return pick(['为什么数学书总是很忧郁？因为它有太多的问题啦。', '一只番茄走路摔了一跤，结果变成了番茄酱～', '为什么小鱼从来不怕冷？因为它有鱼鳞大衣呀～', '闹钟问手机：“你为什么总也不困？”手机说：“因为我每天都在等你给我充电呀。”']);
+          case 'comfort': return pick(['抱抱主人～今天也辛苦啦，你一直都很棒，我永远站在你这边。', '摸摸头～主人已经很努力了，慢慢来，我陪着主人呢。', '给主人一个大大的拥抱～累了就歇一歇，我哪儿也不去。']);
+          case 'tired': return pick(['辛苦啦主人～累了就先歇一会儿，我安安静静陪着你。', '那主人快坐下来休息一下，喝口水，剩下的事慢慢来就好～']);
+          case 'sleepy': return pick(['困了呀～那主人闭上眼睛歇一会儿，我帮你把声音放轻一点。', '困了就打个盹吧，我在这儿陪着主人～']);
+          case 'hungry': return '那主人快去吃点好吃的呀～记得按时吃饭，别饿着自己。';
+          case 'bored': return pick(['无聊呀？那要不要和我随便聊聊，说说今天发生了什么～', '要不我陪主人说说话吧，主人想聊什么都可以～']);
+          case 'sad': return pick(['抱抱主人～不开心就慢慢跟我说，我一直在听着呢。', '别一个人憋着呀，主人愿意的话可以和我多说一点，我陪着你。', '我在呢主人～先深呼吸一下，不管发生什么我都站你这边。']);
+          case 'unwell': return '主人不舒服呀，那就好好歇着、多喝点温水。要是难受得厉害，记得及时去医院看看哦。';
+          case 'insomnia': return '睡不着呀～那先别着急，深呼吸慢慢放松，我陪你安静待一会儿。' ;
+          case 'happy': return pick(['哇，真替主人开心！有什么好事快跟我说说呀～', '看到主人这么开心，我也跟着乐开花啦～']);
+          case 'yay': return pick(['真好呀，今天也是被好运眷顾的一天呢～', '听起来好棒呀，主人值得这些小美好～']);
+          case 'reassure': return '没关系呀，主人不用放在心上～我一点都没有生气。';
+          case 'really': return pick(['真的呀，我可不会骗主人～', '当然是真的啦，我什么时候骗过主人嘛。']);
+          case 'selfdoubt': return '才不是呢！主人一点也不差劲。每个人都有没做好的时候，我永远相信主人～';
+          case 'myfeel': return '有主人惦记着，我就很开心呀～主人也要天天开心哦。';
+          case 'followup': return pick(['嗯嗯，然后呢？主人继续说，我认真听着呢～', '我在听呀，后来怎么了？', '嗯嗯，主人接着说～']);
+          case 'listen': return pick(['嗯嗯，我在认真听呢，主人接着说～', '原来是这样呀，然后呢？', '嗯嗯，我听着呢，主人想说什么都可以～']);
+          case 'time': { const d = new Date(); const h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0'); return `现在是${h}点${m}分呀～`; }
+          case 'date': { const d = new Date(); return `今天是${d.getMonth() + 1}月${d.getDate()}日呀～`; }
+          case 'weekday': { const d = new Date(); return `今天是${'星期' + '日一二三四五六'[d.getDay()]}呀～`; }
           default: return '在的呢，主人～';
         }
       }
       async function handleSmallTalk(kind, norm, rawText) {
+        S.lastChatKind = kind; S.lastChatText = String(rawText || norm || '').trim();
         S.awake = true; touchAwake('heard-voice');
         addLog('user', String(rawText || norm || '').trim());
         updateHeard('听到：' + String(rawText || norm || '').trim());
@@ -570,7 +657,7 @@ window.__ModuleLoader__.load({
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null, assistantName: assistantName(), wakeWord: wakeWord(), orbBubble: S.orbBubbleText || '', orbBubbleShown: !!(el.orbBubble && el.orbBubble.classList.contains('show')), orbBubbleSide: S.orbBubbleSide || '', orbBubbleRect: (() => { try { if (el.orbBubble && el.orbBubble.classList.contains('show')) { const r = el.orbBubble.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; } } catch { /* ignore */ } return null; })(), loggingMessages: S.logs.map((m) => ({ role: m.role, text: m.text })) });
+      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null, assistantName: assistantName(), wakeWord: wakeWord(), orbBubble: S.orbBubbleText || '', orbBubbleShown: !!(el.orbBubble && el.orbBubble.classList.contains('show')), orbBubbleSide: S.orbBubbleSide || '', orbBubbleRect: (() => { try { if (el.orbBubble && el.orbBubble.classList.contains('show')) { const r = el.orbBubble.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; } } catch { /* ignore */ } return null; })(), loggingMessages: S.logs.map((m) => ({ role: m.role, text: m.text })), lastChatKind: S.lastChatKind || '', lastChatText: S.lastChatText || '' });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -1233,6 +1320,7 @@ window.__ModuleLoader__.load({
         return null;
       }
       async function handleQuickApp(intent, rawText) {
+        S.lastChatKind = ''; S.lastChatText = '';
         S.awake = true; touchAwake('activity');
         addLog('user', rawText); updateHeard('听到：' + rawText); setPhase('acting');
         try {
@@ -1360,6 +1448,7 @@ window.__ModuleLoader__.load({
         } finally { await releasePetLock(lockId); }
       }
       async function handlePetMove(intent, rawText) {
+        S.lastChatKind = ''; S.lastChatText = '';
         if (S.petBusy) { updateHeard('听到：' + rawText + '（桌宠还在表演，等一小下）'); return; }
         S.petBusy = true; S.awake = true; touchAwake('activity');
         addLog('user', rawText); updateHeard('听到：' + rawText); setPhase('pet');
@@ -1421,6 +1510,7 @@ window.__ModuleLoader__.load({
       }
 
       async function handlePetIntent(intent, text) {
+        S.lastChatKind = ''; S.lastChatText = '';
         if (intent && intent.type === 'move') { await handlePetMove(intent, text); return; }
         if (S.petBusy) { updateHeard('听到：' + text + '（桌宠还在表演，等一小下）'); return; }
         S.petBusy = true; S.awake = true; touchAwake('activity');
@@ -1532,6 +1622,7 @@ window.__ModuleLoader__.load({
       }
 
       async function handleCommand(cmd) {
+        S.lastChatKind = ''; S.lastChatText = '';
         cmd = String(cmd || '').trim(); if (!cmd || S.busy) return;
         S.busy = true; S.cancelRequested = false; clearCancelConfirm(); S.awake = true; touchAwake('activity');
         addLog('user', cmd); setPhase('thinking');
