@@ -24,6 +24,74 @@ export const inject = ['webServer', 'sessionController', 'workspaceRegistry'];
 const ROUTE_PREFIX = '/bigfish-voice';
 const PKG = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 export const version = PKG.version || '0.0.0';
+
+// 固定指令快速直连：只打开白名单里的本机应用，不拼 shell、不经过大模型。
+// 路径为 macOS 常见安装位置；也可把应用放在 ~/Applications 下（resolveQuickApp 会一并检查）。
+export const QUICK_APPS = Object.freeze({
+  qq: { label: 'QQ', paths: ['/Applications/QQ.app', '~/Applications/QQ.app'] },
+  wechat: { label: '微信', paths: ['/Applications/WeChat.app', '~/Applications/WeChat.app'] },
+  wecom: { label: '企业微信', paths: ['/Applications/企业微信.app', '~/Applications/WeCom.app'] },
+  dingtalk: { label: '钉钉', paths: ['/Applications/DingTalk.app', '~/Applications/DingTalk.app'] },
+  chrome: { label: 'Chrome', paths: ['/Applications/Google Chrome.app'] },
+  safari: { label: 'Safari', paths: ['/Applications/Safari.app', '/System/Applications/Safari.app'] },
+  wps: { label: 'WPS', paths: ['/Applications/wpsoffice.app', '/Applications/WPS Office.app'] },
+  baidunetdisk: { label: '百度网盘', paths: ['/Applications/BaiduNetdisk_mac.app'] },
+  neteasemusic: { label: '网易云音乐', paths: ['/Applications/NeteaseMusic.app'] },
+  mail: { label: '邮件', paths: ['/System/Applications/Mail.app', '/Applications/Mail.app'] },
+  notes: { label: '备忘录', paths: ['/System/Applications/Notes.app'] },
+  calculator: { label: '计算器', paths: ['/System/Applications/Calculator.app'] },
+  calendar: { label: '日历', paths: ['/System/Applications/Calendar.app'] },
+  music: { label: '音乐', paths: ['/System/Applications/Music.app'] },
+  photos: { label: '照片', paths: ['/System/Applications/Photos.app'] },
+  preview: { label: '预览', paths: ['/System/Applications/Preview.app'] },
+  quicktime: { label: 'QuickTime Player', paths: ['/System/Applications/QuickTime Player.app'] },
+  terminal: { label: '终端', paths: ['/System/Applications/Utilities/Terminal.app'] },
+  settings: { label: '系统设置', paths: ['/System/Applications/System Settings.app'] },
+});
+
+export function quickAppList(existsSync = fs.existsSync) {
+  return Object.entries(QUICK_APPS).map(([id, a]) => {
+    const paths = Array.isArray(a.paths) ? a.paths : [a.paths];
+    const found = paths.map((p) => p.startsWith('~/') ? path.join(os.homedir(), p.slice(2)) : p).find((p) => { try { return existsSync(p); } catch { return false; } });
+    return { id, label: a.label, installed: !!found };
+  });
+}
+
+export function resolveQuickApp(id, options = {}) {
+  const key = String(id || '').trim().toLowerCase();
+  const def = Object.prototype.hasOwnProperty.call(QUICK_APPS, key) ? QUICK_APPS[key] : null;
+  if (!def) return { ok: false, code: 'unknown-app', message: '这个应用不在快速打开列表里' };
+  if ((options.platform || process.platform) !== 'darwin') return { ok: false, code: 'unsupported', message: '快速打开目前只支持 macOS' };
+  const existsSync = options.existsSync || fs.existsSync;
+  const paths = (Array.isArray(def.paths) ? def.paths : [def.paths]).map((p) => p.startsWith('~/') ? path.join(options.home || os.homedir(), p.slice(2)) : p);
+  const found = paths.find((p) => { try { return existsSync(p); } catch { return false; } });
+  if (!found) return { ok: false, code: 'not-installed', message: `这台电脑上没有找到 ${def.label}` };
+  return { ok: true, id: key, label: def.label, path: found };
+}
+
+export function launchQuickApp(id, options = {}) {
+  const resolved = resolveQuickApp(id, options);
+  if (!resolved.ok) return Promise.resolve(resolved);
+  const spawnFn = options.spawnFn || spawn;
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (r) => { if (done) return; done = true; resolve(r); };
+    let child;
+    try {
+      // 参数数组直传 open，不经过 shell；id 只能命中白名单键。
+      child = spawnFn('/usr/bin/open', ['-a', resolved.path], { detached: true, stdio: 'ignore' });
+    } catch (e) {
+      return finish({ ok: false, code: 'launch-failed', message: `启动 ${resolved.label} 失败：${String(e && e.message || e)}` });
+    }
+    if (!child || typeof child.once !== 'function') return finish({ ok: true, id: resolved.id, label: resolved.label, launched: true });
+    child.once('error', (e) => finish({ ok: false, code: 'launch-failed', message: `启动 ${resolved.label} 失败：${String(e && e.message || e)}` }));
+    child.once('exit', (code, signal) => {
+      if (code === 0) finish({ ok: true, id: resolved.id, label: resolved.label, launched: true });
+      else finish({ ok: false, code: 'launch-failed', message: `启动 ${resolved.label} 失败（${signal || ('exit ' + code)}）` });
+    });
+    try { child.unref(); } catch { /* ignore */ }
+  });
+}
 const DEFAULTS = {
   // 语音指令默认在用户主目录执行；可用插件配置 cwd 或环境变量 BIGFISH_VOICE_CWD 指定到某个项目目录
   cwd: process.env.BIGFISH_VOICE_CWD || os.homedir(),
@@ -413,6 +481,16 @@ export function apply(ctx, config = {}) {
     if (sub.startsWith(ROUTE_PREFIX)) sub = sub.slice(ROUTE_PREFIX.length) || '/';
     const method = req.method || 'GET';
     try {
+      if (method === 'GET' && sub === '/quick/apps') {
+        return sendJson(res, 200, { ok: true, apps: quickAppList() });
+      }
+      if (method === 'POST' && sub === '/quick/open-app') {
+        const body = await readJson(req, 64 * 1024).catch(() => ({}));
+        const r = await launchQuickApp(body && body.app);
+        if (r.ok) { log('quick open app', r.id); return sendJson(res, 200, r); }
+        const status = r.code === 'unknown-app' || r.code === 'not-installed' ? 404 : r.code === 'unsupported' ? 400 : 502;
+        return sendJson(res, status, r);
+      }
       if (method === 'GET' && sub === '/ping') {
         const cur = state.currentJobId ? jobs.get(state.currentJobId) : null;
         return sendJson(res, 200, { ok: true, name, version, busy: !!(cur && (cur.status === 'working' || cur.status === 'needs-input')), sessionTitle: cfg.sessionTitle });

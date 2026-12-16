@@ -28,6 +28,8 @@ window.__ModuleLoader__.load({
     const ACK_LINES = ['好嘞，我这就去办！', '收到，马上安排～', '交给我吧，稍等一下。'];
     const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1' };
     const AWAKE_MS = 30000;
+    const CANCEL_CONFIRM_MS = 10000;   // 二次确认窗口；超时后任务继续运行
+    const CANCEL_CONFIRM_COOLDOWN_MS = 350; // 提示语念完后留一点余量，避免尾音被当成确认
     const ORB_SIZE = 72;       // 悬浮图标边长
     const ORB_EDGE = 6;        // 图标与视口边缘的最小留白
     const BIGFISH_VERSION = __BIGFISH_VERSION__;
@@ -277,6 +279,7 @@ window.__ModuleLoader__.load({
         previewId: '', previewAudio: null,
         lip: { ac: null, analyser: null, buf: null, freq: null, src: null, playing: false },
         disposed: false, raf: 0, timers: new Set(),
+        awaitingCancel: false, cancelConfirmReadyAt: 0, cancelConfirmTimer: null,
       };
       if (el.sensRange) el.sensRange.value = String(S.sens);
       try { if (el.voiceSel) el.voiceSel.value = S.voice; } catch { /* ignore */ }
@@ -370,7 +373,7 @@ window.__ModuleLoader__.load({
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null });
+      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -389,6 +392,8 @@ window.__ModuleLoader__.load({
         'needs-input': { cls: 's-needs', label: '等你确认一下…' },
         speaking: { cls: 's-speaking', label: '说话中…' },
         pet: { cls: 's-thinking', label: '正在指挥桌宠…' },
+        'confirm-stop': { cls: 's-needs', label: '等待二次确认 · 任务仍在运行' },
+        acting: { cls: 's-thinking', label: '正在快速执行（本地直连）…' },
         error: { cls: 's-error', label: '出了点问题，看下面的提示' },
       };
 
@@ -651,7 +656,7 @@ window.__ModuleLoader__.load({
         S.speaking = false;
         const stop = S.stopAudio; S.stopAudio = null; S.audio = null;
         if (stop) { try { stop(); } catch { /* ignore */ } }
-        if (S.enabled) setPhase(S.petBusy ? 'pet' : (S.busy ? 'thinking' : 'standby'));
+        if (S.enabled) setPhase(S.petBusy ? 'pet' : (S.busy ? (S.awaitingCancel ? 'confirm-stop' : 'thinking') : 'standby'));
         return true;
       }
 
@@ -702,7 +707,7 @@ window.__ModuleLoader__.load({
           if (url) { try { URL.revokeObjectURL(url); } catch { /* ignore */ } }
           if (seq === S.speakSeq) {
             S.speaking = false; S.audio = null; S.stopAudio = null;
-            if (S.enabled) setPhase(S.petBusy ? 'pet' : (S.busy ? 'thinking' : 'standby'));
+            if (S.enabled) setPhase(S.petBusy ? 'pet' : (S.busy ? (S.awaitingCancel ? 'confirm-stop' : 'thinking') : 'standby'));
             if (S.awake && !S.busy) S.awakeUntil = Date.now() + AWAKE_MS;
           }
         }
@@ -951,6 +956,94 @@ window.__ModuleLoader__.load({
         return false;
       }
 
+      function isCancelConfirmNorm(norm) {
+        let raw = String(norm || '');
+        raw = raw.replace(/^(?:(?:大肥鱼|大肥魚|大飞鱼|大肥渔|大肥漁|肥鱼|肥魚)(?:呀|啊|吗|呢|喂|嗯|哦|呐|啦|呀)?)+/, '');
+        if (!raw) return false;
+        if (/^(?:是的|是|对|对的|没错|好|好的|可以|行|嗯|嗯嗯|确认|确定)(?:呀|啊|吧|啦)?$/.test(raw)) return true;
+        return /^(?:我)?(?:确认|确定|是的|是|对|没错|好|好的|可以)(?:要|确认|确定)?(?:停止|结束|终止|取消|中止)(?:掉)?(?:当前|这个|现在|正在运行的|大肥鱼|语音)?(?:任务|指令|操作|语音任务|助手)?(?:吧|啊|啦|呀|了)?$/.test(raw)
+          || /^(?:停止|结束|终止|取消|中止)(?:掉)?(?:当前|这个|现在|正在运行的|大肥鱼|语音)?(?:任务|语音任务|指令)?(?:确认|确定)$/.test(raw)
+          || /^(?:确认|确定)(?:停止|结束|终止|取消|中止|停下|停)$/.test(raw);
+      }
+      function isDismissCancelNorm(norm) {
+        let raw = String(norm || '');
+        raw = raw.replace(/^(?:(?:大肥鱼|大肥魚|大飞鱼|大肥渔|大肥漁|肥鱼|肥魚)(?:呀|啊|吗|呢|喂|嗯|哦|呐|啦|呀)?)+/, '');
+        if (!raw) return false;
+        return /^(?:继续|继续吧|继续执行|继续任务|继续做|接着来|接着做|接着干|接着弄|别停|别停吧|不要停|不停了|别结束|不要结束|不结束了|不用停|不用结束|不取消了|取消停止|取消结束|取消刚才的停止|算了|不用了|不要了|没有要停|不是|不|没有|没事了)(?:呀|啊|吧|啦|哦|哈)?$/.test(raw);
+      }
+
+      // ---------- 固定指令快速直连：常用应用 / 桌宠移动，不创建 DSH 会话、不走大模型 ----------
+      const QUICK_APP_ALIASES = [
+        { id: 'wecom', label: '企业微信', names: ['企业微信', '企微', 'wework', 'wecom'] },
+        { id: 'wechat', label: '微信', names: ['微信', 'wechat', 'weixin'] },
+        { id: 'qq', label: 'QQ', names: ['qq', '腾讯qq'] },
+        { id: 'dingtalk', label: '钉钉', names: ['钉钉', 'dingtalk'] },
+        { id: 'chrome', label: 'Chrome', names: ['chrome', '谷歌浏览器', 'googlechrome', '谷歌'] },
+        { id: 'safari', label: 'Safari', names: ['safari', '苹果浏览器'] },
+        { id: 'wps', label: 'WPS', names: ['wps', 'wpsoffice'] },
+        { id: 'baidunetdisk', label: '百度网盘', names: ['百度网盘', '网盘'] },
+        { id: 'neteasemusic', label: '网易云音乐', names: ['网易云音乐', '网易云'] },
+        { id: 'mail', label: '邮件', names: ['邮件', 'mail', '邮箱'] },
+        { id: 'notes', label: '备忘录', names: ['备忘录', 'notes'] },
+        { id: 'calculator', label: '计算器', names: ['计算器', 'calculator'] },
+        { id: 'calendar', label: '日历', names: ['日历', 'calendar'] },
+        { id: 'music', label: '音乐', names: ['音乐', 'music'] },
+        { id: 'photos', label: '照片', names: ['照片', 'photos'] },
+        { id: 'preview', label: '预览', names: ['预览', 'preview'] },
+        { id: 'quicktime', label: 'QuickTime Player', names: ['quicktime', 'quicktimeplayer'] },
+        { id: 'terminal', label: '终端', names: ['终端', 'terminal'] },
+        { id: 'settings', label: '系统设置', names: ['系统设置', '设置'] },
+      ];
+      function matchQuickApp(norm) {
+        let s = String(norm || '');
+        // 允许“请/帮我/快点”等礼貌词与“一下/我的/电脑上的”等口语修饰，但整句必须只是打开某个白名单应用。
+        s = s.replace(/^(?:(?:请|麻烦|帮我|帮忙|给我|你帮我|快|快点|赶紧|马上|现在就|先))+/, '');
+        s = s.replace(/(?:吧|啊|啦|呀|哦|嘛|呗|咯|喽|好不好|好吗|可以吗)+$/, '');
+        const objFirst = s.match(/^(?:(?:把我的|我的|把|将)?)(.+?)(?:给我)?(?:打开|开启|启动|开)(?:一下|下)?$/);
+        if (objFirst) {
+          const name = objFirst[1].replace(/^(?:我的|我电脑上的|电脑上的|本机的)+/, '').replace(/(?:这个|那个)?(?:应用|软件|程序|app|面板|窗口|界面)$/, '');
+          for (const a of QUICK_APP_ALIASES) if (a.names.includes(name)) return { id: a.id, label: a.label, reply: '好，已经帮你打开' + a.label + '啦。' };
+        }
+        const prefix = /^(?:把|将)?(?:(?:打开|开启|启动|运行|开)(?:一下|下|开)?|把)(?:我的|我电脑上的|电脑上的|本机的|一下)?(?:应用|软件|程序)?/;
+        const m = s.match(prefix);
+        if (!m) return null;
+        let rest = s.slice(m[0].length).replace(/^(?:我的|我电脑上的|电脑上的|本机的)+/, '');
+        rest = rest.replace(/(?:这个|那个)?(?:应用|软件|程序|app|面板|窗口|界面)?(?:(?:给(?:我)?)?(?:打开|开启|启动|开)(?:一下|下)?)?$/, '');
+        if (!rest) return null;
+        // 也接受“QQ打开”“微信帮我开一下”这种宾语在前的说法。
+        if (!rest) return null;
+        for (const a of QUICK_APP_ALIASES) {
+          if (a.names.includes(rest)) return { id: a.id, label: a.label, reply: '好，已经帮你打开' + a.label + '啦。' };
+        }
+        return null;
+      }
+      async function handleQuickApp(intent, rawText) {
+        S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+        addLog('user', rawText); updateHeard('听到：' + rawText); setPhase('acting');
+        try {
+          let r = null, err = null;
+          try { r = await postJSON(API + '/quick/open-app', { app: intent.id }); } catch (e) { err = e; }
+          if (r && r.ok) {
+            addLog('system', '快速直连（未经过大模型）：已打开「' + (r.label || intent.label) + '」。');
+            await speak(intent.reply || ('好，已经帮你打开' + intent.label + '啦。'), { bubble: false });
+            return;
+          }
+          const oldHost = !err && r && !r.code && /HTTP 404|not found/i.test(String(r.message || ''));
+          if (err || oldHost || (!err && r && r.code === 'unknown-app')) {
+            // 旧版 Host 还没提供快速接口 / 临时网络问题时，自动回落到完整助手，功能仍然可用。
+            addLog('system', '快速直连暂不可用，已自动交给大肥鱼助手处理。');
+            setPhase('thinking');
+            await handleCommand(rawText); return;
+          }
+          const msg = r && r.message ? r.message : '快速打开没有成功';
+          addLog('system', '快速打开失败：' + msg);
+          await speak('哎呀，' + msg + '。', { bubble: false });
+        } finally {
+          if (S.enabled && !S.speaking) setPhase(S.busy ? 'thinking' : 'standby');
+          if (S.awake && !S.busy) S.awakeUntil = Date.now() + AWAKE_MS;
+        }
+      }
+
       // ---------- 本地桌宠控制（不经过大模型，毫秒级响应；走 dsh-pet 官方 HTTP 接口） ----------
       const PET_TARGET_RE = '^(?:帮我|麻烦|请|快)?(?:让|叫|请|帮我叫|帮我让|对)?(?:你的)?(?:桌宠|小女仆|蓝毛小女仆|桌面宠物|宠物|dshpet)(.*)$';
       const PET_ANIMS = [
@@ -1013,6 +1106,15 @@ window.__ModuleLoader__.load({
         if (!rest) return null;
         if (/^(?:去)?(?:睡觉|睡吧|睡一觉|晚安|休眠|休息)/.test(rest) || rest === '睡') return { type: 'sleep' };
         if (/^(?:起床|醒来|醒醒|起来|别睡了|叫醒|快起床|快起来)/.test(rest)) return { type: 'wake' };
+        // 方向移动：走 dsh-pet 的 line 位置指令（真的改变坐标），不是原地跑圈的动画。
+        let dm = rest.match(/^(?:向|往|朝)?(右|左|上|下)(?:边|面|方|侧)?(?:方向)?(?:小跑|跑过去|奔跑|跑|走过去|走|挪过去|挪|移动过去|移动|滑过去|滑|冲过去|冲|过去|去)(?:一下|一点|几步|过去|一下下)?$/);
+        if (!dm) dm = rest.match(/^(?:小跑|奔跑|跑|走|挪|移动|滑|冲)(?:向|往|到)?(右|左|上|下)(?:边|面|方|侧)?(?:去|一下|一点|几步|过去|一下下)?$/);
+        if (!dm) dm = rest.match(/^(右|左|上|下)(?:边|面|方|侧)?(?:方向)?(?:小跑|奔跑|跑|走|挪|移动|滑过去|滑|移)(?:一下|一点|几步|过去|一下下)?$/);
+        if (dm) {
+          const dir = dm[1]; const map = { 右: 'right', 左: 'left', 上: 'up', 下: 'down' }; const d = map[dir];
+          const replies = { right: '好嘞，让桌宠往右边小跑过去～', left: '好嘞，让桌宠往左边小跑过去～', up: '好嘞，让桌宠往上走一点～', down: '好嘞，让桌宠往下走一点～' };
+          return { type: 'move', dir: d, reply: replies[d] };
+        }
         for (const a of PET_ANIMS) if (a.re.test(rest)) return { type: 'anim', names: a.names, reply: a.reply };
         return null;
       }
@@ -1042,7 +1144,69 @@ window.__ModuleLoader__.load({
           }
         } finally { await releasePetLock(lockId); }
       }
+      async function handlePetMove(intent, rawText) {
+        if (S.petBusy) { updateHeard('听到：' + rawText + '（桌宠还在表演，等一小下）'); return; }
+        S.petBusy = true; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+        addLog('user', rawText); updateHeard('听到：' + rawText); setPhase('pet');
+        let lockId = null, keepForPlayback = false;
+        try {
+          if (S.petLockId) await releasePetLock(S.petLockId);
+          // 先确认桌宠是醒着的；已经在醒着时 /wake 可能返回 changed:false，都不影响后续移动。
+          try { await postJSON(`${PET}/wake?pet=${encodeURIComponent(PET_ID)}`, {}); } catch { /* ignore */ }
+          let st = null;
+          for (let i = 0; i < 6 && !st; i++) { try { st = await getJSON(`${PET}/state`); } catch { await delay(220); } }
+          const m = st && st.pets && st.pets[PET_ID];
+          const p = m && m.position && m.position.data;
+          const cx = Number(p && p.x), cy = Number(p && p.y);
+          if (!Number.isFinite(cx) || !Number.isFinite(cy)) {
+            addLog('system', '桌宠：没拿到当前坐标'); await speak('哎呀，我没找到桌宠现在在哪里，等一会儿再试试吧。', { bubble: false }); return;
+          }
+          const STEP = 0.15, MINX = 0.08, MAXX = 0.92, MINY = 0.18, MAXY = 0.82;
+          let tx = cx, ty = cy;
+          if (intent.dir === 'right') tx = Math.min(MAXX, cx + STEP);
+          else if (intent.dir === 'left') tx = Math.max(MINX, cx - STEP);
+          else if (intent.dir === 'up') ty = Math.max(MINY, cy - 0.12);
+          else if (intent.dir === 'down') ty = Math.min(MAXY, cy + 0.12);
+          if (Math.abs(tx - cx) < 0.004 && Math.abs(ty - cy) < 0.004) {
+            const edge = { right: '最右边', left: '最左边', up: '最上面', down: '最下面' }[intent.dir];
+            addLog('system', '桌宠已经在' + edge + '，无需继续移动。');
+            await speak('桌宠已经在' + edge + '啦，再走就要出屏幕了。', { bubble: false }); return;
+          }
+          let surface = null, lastLock = null;
+          for (const sf of ['desktop', 'web']) {
+            const lr = await postJSON(`${PET}/lock?pet=${encodeURIComponent(PET_ID)}&surface=${sf}`, { ttl: 22000 });
+            if (lr && lr.ok && lr.lockId) { lockId = lr.lockId; surface = sf; break; }
+            lastLock = lr;
+          }
+          if (!lockId) { addLog('system', '桌宠：' + petFailText(lastLock)); await speak('哎呀，' + petFailText(lastLock), { bubble: false }); return; }
+          S.petLockId = lockId;
+          const facing = intent.dir === 'left' ? 'left' : intent.dir === 'right' ? 'right' : undefined;
+          const animName = (intent.dir === 'left' || intent.dir === 'right') ? '开心小跑' : '原地漂浮踏步';
+          const body = { name: animName }; if (facing) body.facing = facing;
+          const ar = await postJSON(`${PET}/anim?pet=${encodeURIComponent(PET_ID)}&surface=${surface}&lock=${encodeURIComponent(lockId)}`, body);
+          if (!ar || !ar.ok) { await releasePetLock(lockId); lockId = null; addLog('system', '桌宠：' + petFailText(ar)); await speak('哎呀，' + petFailText(ar), { bubble: false }); return; }
+          const distance = Math.hypot(tx - cx, ty - cy);
+          const duration = Math.max(650, Math.min(1800, Math.round(distance * 7600)));
+          const pr = await postJSON(`${PET}/position?pet=${encodeURIComponent(PET_ID)}&surface=${surface}&lock=${encodeURIComponent(lockId)}`, { x: Number(tx.toFixed(4)), y: Number(ty.toFixed(4)), mode: 'line', duration });
+          if (!pr || !pr.ok) { await releasePetLock(lockId); lockId = null; addLog('system', '桌宠：' + petFailText(pr)); await speak('哎呀，' + petFailText(pr), { bubble: false }); return; }
+          addLog('system', `快速直连（未经过大模型）：桌宠向${{ right: '右', left: '左', up: '上', down: '下' }[intent.dir]}移动，${Math.round(duration / 100) / 10} 秒到位。`);
+          await speak(intent.reply, { bubble: false });
+          if (lockId && S.petLockId === lockId) {
+            if (ar.playbackId) { keepForPlayback = true; watchPetPlayback(lockId, ar.playbackId).catch(() => {}); }
+            else { keepForPlayback = true; const lk = lockId; S.timers.add(setTimeout(() => { releasePetLock(lk).catch(() => {}); }, Math.max(2500, duration + 900))); }
+          }
+        } catch (e) {
+          if (lockId) await releasePetLock(lockId);
+          addLog('system', '移动桌宠失败：' + shortErr(e)); await speak('哎呀，我没能让桌宠跑起来：' + shortErr(e), { bubble: false });
+        } finally {
+          S.petBusy = false;
+          if (S.enabled && !S.speaking) setPhase('standby');
+          if (S.awake && !S.busy) S.awakeUntil = Date.now() + AWAKE_MS;
+        }
+      }
+
       async function handlePetIntent(intent, text) {
+        if (intent && intent.type === 'move') { await handlePetMove(intent, text); return; }
         if (S.petBusy) { updateHeard('听到：' + text + '（桌宠还在表演，等一小下）'); return; }
         S.petBusy = true; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
         addLog('user', text); updateHeard('听到：' + text); setPhase('pet');
@@ -1080,6 +1244,39 @@ window.__ModuleLoader__.load({
         }
       }
 
+      function clearCancelConfirm() {
+        S.awaitingCancel = false;
+        S.cancelConfirmReadyAt = 0;
+        if (S.cancelConfirmTimer) { clearTimeout(S.cancelConfirmTimer); S.cancelConfirmTimer = null; }
+      }
+      function armCancelConfirmTimeout() {
+        if (S.cancelConfirmTimer) clearTimeout(S.cancelConfirmTimer);
+        S.cancelConfirmReadyAt = Date.now() + CANCEL_CONFIRM_COOLDOWN_MS;
+        S.cancelConfirmTimer = setTimeout(() => {
+          S.cancelConfirmTimer = null;
+          if (!S.awaitingCancel || !S.busy) return;
+          clearCancelConfirm();
+          addLog('system', '没有收到二次确认，停止请求已取消，任务继续运行。');
+          if (S.enabled) setPhase(S.speaking ? 'speaking' : 'thinking');
+          showHint('没有收到「确认结束」，停止请求已失效，任务继续运行。', false, 4000);
+        }, Math.max(500, CANCEL_CONFIRM_MS - CANCEL_CONFIRM_COOLDOWN_MS));
+      }
+      async function askCancelConfirm(dismiss) {
+        // 第一次听到“停/结束”：只停下来问一句，绝不直接取消后台 DSH 任务。
+        clearCancelConfirm();
+        S.awaitingCancel = true;
+        if (S.speaking) stopSpeaking(); // 只打断本地 Acknowledgement/播报，不动后台任务
+        S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+        setPhase('confirm-stop');
+        updateHeard('听到：' + dismiss + '（需要再说一次确认才会停止）');
+        addLog('system', '检测到停止意图，已暂停取消：请在 10 秒内说「确认结束」；任务仍在运行。');
+        const prompt = S.reconfirmPrompt || '确定要结束当前任务吗？如果确定，请说「确认结束」；不想结束就说「继续」。';
+        await speak(prompt, { bubble: false });
+        if (!S.awaitingCancel || !S.busy) return;
+        setPhase('confirm-stop');
+        armCancelConfirmTimeout();
+      }
+
       async function requestCancel() {
         const id = S.jobId;
         if (!id) {
@@ -1089,6 +1286,7 @@ window.__ModuleLoader__.load({
         }
         if (S.cancelRequested) return;
         S.cancelRequested = true;
+        clearCancelConfirm();
         // 如果正在念“交给我吧 / 请确认一下”，先把旧播报停掉，避免和取消回执叠在一起。
         if (S.speaking) stopSpeaking();
         let r = null, err = null;
@@ -1120,7 +1318,7 @@ window.__ModuleLoader__.load({
 
       async function handleCommand(cmd) {
         cmd = String(cmd || '').trim(); if (!cmd || S.busy) return;
-        S.busy = true; S.cancelRequested = false; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+        S.busy = true; S.cancelRequested = false; clearCancelConfirm(); S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
         addLog('user', cmd); setPhase('thinking');
         let r;
         try { r = await postJSON(API + '/command', { text: cmd, freshSession: S.wakeFresh !== false }); }
@@ -1154,7 +1352,7 @@ window.__ModuleLoader__.load({
             if (S.jobId !== jobId) return;
             if (!sr.ok) { addLog('system', sr.message || '查询任务失败'); setPhase('error'); break; }
             const job = sr.job;
-            if (S.cancelRequested) continue; // 正在等 /cancel 的确认，由 requestCancel 播报并收尾
+            if (S.cancelRequested || S.awaitingCancel) continue; // 等二次确认/等 /cancel 时保持任务运行，不抢着播报或覆盖确认阶段
             if (job.status === 'working') { setPhase('thinking'); }
             else if (job.status === 'needs-input') {
               setPhase('needs-input');
@@ -1188,7 +1386,7 @@ window.__ModuleLoader__.load({
           addLog('system', '处理回复时出错：' + shortErr(e)); setPhase('error');
         } finally {
           if (S.jobId === jobId) S.jobId = null;
-          S.busy = false; S.cancelRequested = false; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+          S.busy = false; S.cancelRequested = false; clearCancelConfirm(); S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
           if (S.enabled) setPhase(S.speaking ? 'speaking' : 'standby');
         }
       }
@@ -1199,7 +1397,43 @@ window.__ModuleLoader__.load({
           // typed input doesn't require wake when already awake; otherwise it goes through the same wake logic
         }
         if (S.busy) {
-          if (isCancelNorm(norm)) { await requestCancel(); return; }
+          if (S.awaitingCancel) {
+            // 正在等二次确认：只有明确的“确认结束”才会真正取消。
+            if (opts.fromVoice && Date.now() < S.cancelConfirmReadyAt) return;
+            if (isCancelConfirmNorm(norm)) {
+              const heard = norm;
+              clearCancelConfirm();
+              S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+              updateHeard('听到：' + (opts.typed ? text : '确认结束'));
+              addLog('system', '已收到二次确认' + (opts.typed ? '' : '（语音）') + '：正在结束当前任务。');
+              if (S.enabled) setPhase('thinking');
+              await requestCancel(); return;
+            }
+            if (isDismissCancelNorm(norm)) {
+              clearCancelConfirm();
+              S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+              updateHeard('听到：' + text + '（继续任务）');
+              addLog('system', '已取消停止请求，任务继续运行。');
+              if (S.enabled) setPhase('thinking');
+              await speak('好，任务继续运行，不结束啦。', { bubble: false }); return;
+            }
+            if (isCancelNorm(norm)) {
+              // 还在确认窗口里又说了一遍“停/结束”：重新提示，仍不直接取消。
+              if (S.speaking) stopSpeaking();
+              S.cancelConfirmReadyAt = Number.MAX_SAFE_INTEGER;
+              if (S.enabled) setPhase('confirm-stop');
+              await speak('还没有结束哦，请明确说「确认结束」来确认，或者说「继续」保留当前任务。', { bubble: false });
+              if (S.awaitingCancel && S.busy) { setPhase('confirm-stop'); armCancelConfirmTimeout(); }
+              return;
+            }
+            // 既非确认也非拒绝的零散语音/输入：取消这次停止请求，任务照常继续。
+            clearCancelConfirm();
+            addLog('system', '二次确认未通过（听到其他内容），任务继续运行。');
+            if (S.enabled) setPhase('thinking');
+            updateHeard('听到：' + text + '（未确认，任务继续）');
+            return;
+          }
+          if (isCancelNorm(norm)) { await askCancelConfirm(String(text).trim() || norm); return; }
           // 播报确认语期间的“打断拾音”只处理停/结束，忽略其余内容与可能的 TTS 回声。
           if (!S.speaking) updateHeard('听到：' + text + '（还在忙，说「停」或「结束」可以取消）');
           return;
@@ -1218,14 +1452,18 @@ window.__ModuleLoader__.load({
             updateHeard('听到：' + text);
             await speak(pick(WAKE_LINES)); return;
           }
-          const petIntent = matchPetIntent(hit.rest);
+          const quickApp = matchQuickApp(hit.rest);
           S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+          if (quickApp) { await handleQuickApp(quickApp, hit.rest); return; }
+          const petIntent = matchPetIntent(hit.rest);
           if (petIntent) { updateHeard('听到：' + hit.rest); await handlePetIntent(petIntent, hit.rest); return; }
           if (isStopNorm(hit.rest)) { S.awake = false; S.wakeFresh = true; updateHeard('听到：' + text); await speak(pick(SLEEP_LINES)); return; }
           updateHeard('听到：' + hit.rest);
           await handleCommand(hit.rest); return;
         }
         if (!S.awake) return;
+        const quickApp = matchQuickApp(norm);
+        if (quickApp) { await handleQuickApp(quickApp, String(text).trim()); return; }
         const petIntent = matchPetIntent(norm);
         if (petIntent) { S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS; await handlePetIntent(petIntent, String(text).trim()); return; }
         if (isStopNorm(norm)) { S.awake = false; S.wakeFresh = true; await speak(pick(SLEEP_LINES)); return; }
@@ -1246,7 +1484,7 @@ window.__ModuleLoader__.load({
         const rms = rmsOf(frame);
         S.uiLevel = rms;
         // 普通播报时保持静音；但后台任务运行中允许“语音打断”：只用于听清「停 / 结束」这类短指令。
-        const bargeIn = S.speaking && S.busy && !!S.jobId && !S.cancelRequested;
+        const bargeIn = S.speaking && S.busy && !!S.jobId && !S.cancelRequested && !S.awaitingCancel;
         if ((S.speaking && !bargeIn) || S.recognizing || !ac) { resetCapture(); return; }
         const thr = Math.max(0.01, S.noise * 3.2 + 0.004) / S.sens;
         if (!S.capturing) {
@@ -1318,7 +1556,7 @@ window.__ModuleLoader__.load({
           showHint('语音识别请求失败：' + shortErr(e), true, 6000);
         } finally {
           S.recognizing = false;
-          if (S.enabled) setPhase(S.speaking ? 'speaking' : (S.busy ? (S.phase === 'needs-input' ? 'needs-input' : 'thinking') : 'standby'));
+          if (S.enabled) setPhase(S.speaking ? 'speaking' : (S.busy ? (S.awaitingCancel ? 'confirm-stop' : (S.phase === 'needs-input' ? 'needs-input' : 'thinking')) : 'standby'));
         }
       }
 
@@ -1477,6 +1715,7 @@ window.__ModuleLoader__.load({
         try { if (typeof el.hostCleanupOrbEvents === 'function') el.hostCleanupOrbEvents(); } catch { /* ignore */ }
         if (autoTimer) clearTimeout(autoTimer);
         if (S.hintTimer) clearTimeout(S.hintTimer);
+        clearCancelConfirm();
         try { document.removeEventListener('keydown', onKeyDown, true); } catch { /* ignore */ }
         if (S.petLockId) { const lk = S.petLockId; S.petLockId = null; try { fetch(`${PET}/lock/release?pet=${encodeURIComponent(PET_ID)}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lockId: lk }), keepalive: true }); } catch { /* ignore */ } }
         if (S.jobId) { try { const id = S.jobId; fetch(API + '/cancel', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobId: id }), keepalive: true }); } catch { /* ignore */ } }
