@@ -62,7 +62,7 @@ const json = (route, status, obj) => route.fulfill({ status, contentType: 'appli
     const readyForConfirm = () => waitFor(async () => { const d = await snap(); return (d.awaitingCancel && d.cancelConfirmReadyAt > 0 && d.cancelConfirmReadyAt < 9e15 && !d.speaking) ? d : null; }, 20000, 'confirm ready');
     // 播报开始与 addLog 之间有一个极短异步间隙；连续两次采样都空闲才算说完，避免漏听下一句。
     const quiescent = (pred, ms, label) => waitFor(async () => { const x = await snap(); if (!pred(x) || x.speaking) return null; await sleep(320); const y = await snap(); return (!y.speaking && pred(y)) ? y : null; }, ms, label);
-    const s0 = await snap(); check('version.loaded.0.7.0', s0.version === '0.7.0', s0.version);
+    const s0 = await snap(); check('version.loaded.0.7.0', s0.version === '0.7.1', s0.version);
 
     // ① 固定指令：大肥鱼，打开QQ → 直接 POST /quick/open-app，不创建 LLM 任务
     await sendText('大肥鱼，打开QQ');

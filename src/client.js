@@ -27,7 +27,7 @@ window.__ModuleLoader__.load({
     const SLEEP_LINES = ['好嘞，那我先歇着啦，有事再喊我～', '行，我先睡啦，需要我的时候叫一声“大肥鱼”就行。'];
     const ACK_LINES = ['好嘞，我这就去办！', '收到，马上安排～', '交给我吧，稍等一下。'];
     const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1' };
-    const AWAKE_MS = 30000;
+    const AWAKE_MS = 30000; // 交流会话空闲时限：连续 30 秒没有新交流才回到待机；唤醒、语音、快捷指令、桌宠指令、任务回复都会续期
     const CANCEL_CONFIRM_MS = 10000;   // 二次确认窗口；超时后任务继续运行
     const CANCEL_CONFIRM_COOLDOWN_MS = 350; // 提示语念完后留一点余量，避免尾音被当成确认
     const ORB_SIZE = 72;       // 悬浮图标边长
@@ -211,6 +211,7 @@ window.__ModuleLoader__.load({
   .heroTag.needs i { background: #d97706; box-shadow: 0 0 0 3px rgba(217,119,6,.2); animation: breathe .9s ease-in-out infinite; }
   .heroTag.error i { background: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.17); }
   .heroTag.sleep i { background: #94a3b8; box-shadow: 0 0 0 3px rgba(148,163,184,.18); }
+  .heroTag.live i { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.2); animation: breathe 1.4s ease-in-out infinite; }
   .hero .liveBubble { position: absolute; right: 12px; top: 11px; z-index: 2; max-width: 128px; padding: 4px 9px; border-radius: 12px 12px 4px 12px; background: rgba(255,255,255,.86); color: #263988; font-size: 11px; font-weight: 600; line-height: 1.42; box-shadow: 0 3px 10px rgba(54,83,190,.14); opacity: 0; transform: translateY(3px); transition: opacity .18s ease, transform .18s ease; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
   .hero .liveBubble.show { opacity: 1; transform: none; }
   .version { font-size: 10px; color: #97a1bf; text-align: center; margin-top: 6px; letter-spacing: .2px; }
@@ -264,7 +265,7 @@ window.__ModuleLoader__.load({
       const savedSens = parseFloat(localStorage.getItem(KEYS.sens) || '1');
       const savedVol = parseFloat(localStorage.getItem(KEYS.volume) || '1');
       const S = {
-        enabled: false, phase: 'off', awake: false, awakeUntil: 0, busy: false, jobId: null,
+        enabled: false, phase: 'off', awake: false, awakeUntil: 0, lastActivityAt: 0, lastActivityKind: '', busy: false, jobId: null,
         speaking: false, recognizing: false, capturing: false, hot: 0, noise: 0.006, uiLevel: 0,
         pre: [], seg: [], silence: 0, voiced: 0, sampleRate: 16000,
         voice: localStorage.getItem(KEYS.voice) || TTS_FALLBACK,
@@ -284,6 +285,25 @@ window.__ModuleLoader__.load({
       if (el.sensRange) el.sensRange.value = String(S.sens);
       try { if (el.voiceSel) el.voiceSel.value = S.voice; } catch { /* ignore */ }
       try { if (el.volRange) el.volRange.value = String(S.volume); if (el.volVal) el.volVal.textContent = Math.round(S.volume * 100) + '%'; } catch { /* ignore */ }
+
+      // ================= 交流会话状态 =================
+      // awake=true 表示“交流中”；每次真实交流都刷新同一个 30 秒空闲截止时间。
+      // 注意：说话/思考/执行任务期间不会超时；话说完或任务完成后重新给足 30 秒。
+      function touchAwake(reason = 'activity') {
+        S.lastActivityAt = Date.now();
+        S.awakeUntil = S.lastActivityAt + AWAKE_MS;
+        S.lastActivityKind = reason || 'activity';
+      }
+      function enterStandby(reason = 'sleep-word') {
+        S.awake = false; S.wakeFresh = true; S.awakeUntil = 0; S.lastActivityAt = 0; S.lastActivityKind = reason;
+        resetCapture();
+      }
+      function startWakeSession(reason = 'wake') {
+        S.awake = true; touchAwake(reason);
+      }
+      function awakeRemainingMs() {
+        return (S.awake && S.enabled) ? Math.max(0, S.awakeUntil - Date.now()) : 0;
+      }
 
       // ================= 可拖动悬浮图标 =================
       // 图标在视口内自由拖动；位置写入 localStorage，下次打开还在原地。面板像小尾巴一样贴着图标，自动避开屏幕边缘。
@@ -373,7 +393,7 @@ window.__ModuleLoader__.load({
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null });
+      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -441,6 +461,7 @@ window.__ModuleLoader__.load({
       const MOOD_INFO = {
         sleep: { label: '大肥鱼 · 小憩中', cls: 'sleep' },
         idle: { label: '大肥鱼 · 待机中', cls: '' },
+        live: { label: '大肥鱼 · 交流中', cls: 'live' },
         listening: { label: '我在听～尽管说', cls: 'listen' },
         thinking: { label: '大肥鱼 · 动脑筋中', cls: 'think' },
         speaking: { label: '大肥鱼 · 说话中 ♪', cls: 'talk' },
@@ -455,8 +476,8 @@ window.__ModuleLoader__.load({
         if (S.phase === 'recognizing' || (S.capturing && S.enabled && !S.petBusy && S.phase !== 'thinking')) return 'listening';
         if (S.phase === 'pet') return 'listening';
         if (S.phase === 'thinking' || S.phase === 'starting' || S.busy) return 'thinking';
-        if (S.phase === 'standby') return 'idle';
-        return 'idle';
+        if (S.phase === 'standby') return (S.awake && S.enabled) ? 'live' : 'idle';
+        return (S.awake && S.enabled) ? 'live' : 'idle';
       }
       function setLiveBubble(text) {
         if (!el.liveBubble) return;
@@ -468,8 +489,11 @@ window.__ModuleLoader__.load({
         if (S.disposed) return;
         let cls = 's-' + S.phase;
         let label = (PHASE_META[S.phase] || PHASE_META.off).label;
-        if (S.phase === 'standby' && S.capturing) { label = '正在听你说…'; cls = 's-recognizing'; }
-        if (S.phase === 'standby' && S.awake) { label = '已唤醒 · 尽管吩咐，说「睡觉」结束'; }
+        if (S.phase === 'standby' && S.enabled && S.awake) {
+          if (S.capturing) { label = '正在听你说… · 交流中'; cls = 's-recognizing'; }
+          else { label = '交流中 · 30 秒无交流自动待机'; cls = 's-standby'; }
+        } else if (S.phase === 'standby' && S.capturing) { label = '正在听你说…'; cls = 's-recognizing'; }
+        if (el.awakeTag && el.awakeTag.textContent !== '交流中') el.awakeTag.textContent = '交流中';
         if (el.statusText) el.statusText.textContent = label;
         if (el.dot) el.dot.className = 'dot ' + cls;
         if (el.awakeTag) el.awakeTag.classList.toggle('show', S.awake && S.enabled);
@@ -528,9 +552,11 @@ window.__ModuleLoader__.load({
           if (el.wrap) el.wrap.style.setProperty('--bf-talk', shownTalk.toFixed(3));
           if (S.liveUntil && now > S.liveUntil) { S.liveUntil = 0; setLiveBubble(''); }
         }
-        if (S.awake && S.enabled && !S.busy && !S.speaking && !S.recognizing && !S.petBusy && Date.now() > S.awakeUntil) {
-          S.awake = false; S.wakeFresh = true;
-          updateHeard('我先休息啦～需要我的时候再喊一声「大肥鱼」。');
+        if (S.awake && S.enabled && !S.busy && !S.speaking && !S.recognizing && !S.petBusy && Date.now() >= S.awakeUntil) {
+          // 只有连续 30 秒没有新交流才自动待机；下一次喊「大肥鱼」会开启新的交流会话。
+          enterStandby('idle-timeout');
+          setPhase('standby');
+          updateHeard('30 秒没有新交流，我先回待机啦～再喊一声「大肥鱼」就继续聊。');
         }
         S.raf = requestAnimationFrame(renderLoop);
       }
@@ -708,7 +734,7 @@ window.__ModuleLoader__.load({
           if (seq === S.speakSeq) {
             S.speaking = false; S.audio = null; S.stopAudio = null;
             if (S.enabled) setPhase(S.petBusy ? 'pet' : (S.busy ? (S.awaitingCancel ? 'confirm-stop' : 'thinking') : 'standby'));
-            if (S.awake && !S.busy) S.awakeUntil = Date.now() + AWAKE_MS;
+            if (S.awake && !S.busy) touchAwake('activity');
           }
         }
       }
@@ -1018,7 +1044,7 @@ window.__ModuleLoader__.load({
         return null;
       }
       async function handleQuickApp(intent, rawText) {
-        S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+        S.awake = true; touchAwake('activity');
         addLog('user', rawText); updateHeard('听到：' + rawText); setPhase('acting');
         try {
           let r = null, err = null;
@@ -1040,7 +1066,7 @@ window.__ModuleLoader__.load({
           await speak('哎呀，' + msg + '。', { bubble: false });
         } finally {
           if (S.enabled && !S.speaking) setPhase(S.busy ? 'thinking' : 'standby');
-          if (S.awake && !S.busy) S.awakeUntil = Date.now() + AWAKE_MS;
+          if (S.awake && !S.busy) touchAwake('activity');
         }
       }
 
@@ -1146,7 +1172,7 @@ window.__ModuleLoader__.load({
       }
       async function handlePetMove(intent, rawText) {
         if (S.petBusy) { updateHeard('听到：' + rawText + '（桌宠还在表演，等一小下）'); return; }
-        S.petBusy = true; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+        S.petBusy = true; S.awake = true; touchAwake('activity');
         addLog('user', rawText); updateHeard('听到：' + rawText); setPhase('pet');
         let lockId = null, keepForPlayback = false;
         try {
@@ -1201,14 +1227,14 @@ window.__ModuleLoader__.load({
         } finally {
           S.petBusy = false;
           if (S.enabled && !S.speaking) setPhase('standby');
-          if (S.awake && !S.busy) S.awakeUntil = Date.now() + AWAKE_MS;
+          if (S.awake && !S.busy) touchAwake('activity');
         }
       }
 
       async function handlePetIntent(intent, text) {
         if (intent && intent.type === 'move') { await handlePetMove(intent, text); return; }
         if (S.petBusy) { updateHeard('听到：' + text + '（桌宠还在表演，等一小下）'); return; }
-        S.petBusy = true; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+        S.petBusy = true; S.awake = true; touchAwake('activity');
         addLog('user', text); updateHeard('听到：' + text); setPhase('pet');
         try {
           if (intent.type === 'sleep' || intent.type === 'wake') {
@@ -1240,7 +1266,7 @@ window.__ModuleLoader__.load({
         } finally {
           S.petBusy = false;
           if (S.enabled && !S.speaking) setPhase('standby');
-          if (S.awake && !S.busy) S.awakeUntil = Date.now() + AWAKE_MS;
+          if (S.awake && !S.busy) touchAwake('activity');
         }
       }
 
@@ -1266,7 +1292,7 @@ window.__ModuleLoader__.load({
         clearCancelConfirm();
         S.awaitingCancel = true;
         if (S.speaking) stopSpeaking(); // 只打断本地 Acknowledgement/播报，不动后台任务
-        S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+        S.awake = true; touchAwake('activity');
         setPhase('confirm-stop');
         updateHeard('听到：' + dismiss + '（需要再说一次确认才会停止）');
         addLog('system', '检测到停止意图，已暂停取消：请在 10 秒内说「确认结束」；任务仍在运行。');
@@ -1292,7 +1318,7 @@ window.__ModuleLoader__.load({
         let r = null, err = null;
         try { r = await postJSON(API + '/cancel', { jobId: id }); }
         catch (e) { err = e; }
-        S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+        S.awake = true; touchAwake('activity');
         const stopped = r && r.ok && r.job && (r.job.status === 'cancelled' || r.job.status === 'done' || r.job.status === 'error');
         if (stopped) {
           if (S.jobId === id) S.jobId = null;
@@ -1313,12 +1339,12 @@ window.__ModuleLoader__.load({
           }
         }
         S.cancelRequested = false;
-        S.awakeUntil = Date.now() + AWAKE_MS;
+        touchAwake('activity');
       }
 
       async function handleCommand(cmd) {
         cmd = String(cmd || '').trim(); if (!cmd || S.busy) return;
-        S.busy = true; S.cancelRequested = false; clearCancelConfirm(); S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+        S.busy = true; S.cancelRequested = false; clearCancelConfirm(); S.awake = true; touchAwake('activity');
         addLog('user', cmd); setPhase('thinking');
         let r;
         try { r = await postJSON(API + '/command', { text: cmd, freshSession: S.wakeFresh !== false }); }
@@ -1335,7 +1361,7 @@ window.__ModuleLoader__.load({
           // 这里在进入下方 try/finally 之前提前返回，必须自己把忙碌状态收干净。
           S.cancelRequested = false;
           await requestCancel();
-          S.busy = false; S.cancelRequested = false; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+          S.busy = false; S.cancelRequested = false; S.awake = true; touchAwake('activity');
           if (S.enabled) setPhase(S.speaking ? 'speaking' : 'standby');
           return;
         }
@@ -1386,13 +1412,14 @@ window.__ModuleLoader__.load({
           addLog('system', '处理回复时出错：' + shortErr(e)); setPhase('error');
         } finally {
           if (S.jobId === jobId) S.jobId = null;
-          S.busy = false; S.cancelRequested = false; clearCancelConfirm(); S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+          S.busy = false; S.cancelRequested = false; clearCancelConfirm(); S.awake = true; touchAwake('activity');
           if (S.enabled) setPhase(S.speaking ? 'speaking' : 'standby');
         }
       }
 
       async function routeUtterance(text, opts = {}) {
         const norm = normText(text); if (!norm) return;
+        if (S.awake) touchAwake(opts.fromVoice ? 'heard-voice' : 'typed');
         if (opts.typed) {
           // typed input doesn't require wake when already awake; otherwise it goes through the same wake logic
         }
@@ -1403,7 +1430,7 @@ window.__ModuleLoader__.load({
             if (isCancelConfirmNorm(norm)) {
               const heard = norm;
               clearCancelConfirm();
-              S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+              S.awake = true; touchAwake('activity');
               updateHeard('听到：' + (opts.typed ? text : '确认结束'));
               addLog('system', '已收到二次确认' + (opts.typed ? '' : '（语音）') + '：正在结束当前任务。');
               if (S.enabled) setPhase('thinking');
@@ -1411,7 +1438,7 @@ window.__ModuleLoader__.load({
             }
             if (isDismissCancelNorm(norm)) {
               clearCancelConfirm();
-              S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+              S.awake = true; touchAwake('activity');
               updateHeard('听到：' + text + '（继续任务）');
               addLog('system', '已取消停止请求，任务继续运行。');
               if (S.enabled) setPhase('thinking');
@@ -1441,23 +1468,23 @@ window.__ModuleLoader__.load({
         if (opts.fromVoice) { S.recognizing = false; }
         if (S.speaking || S.recognizing) return;
         if (S.awake && isStopNorm(norm)) {
-          S.awake = false; S.wakeFresh = true; updateHeard('听到：' + text);
+          enterStandby('sleep-word'); updateHeard('听到：' + text);
           await speak(pick(SLEEP_LINES)); return;
         }
         const hit = findWake(norm);
         if (hit) {
           S.wakeFresh = true;
           if (isGreetingRest(hit.rest)) {
-            S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+            S.awake = true; touchAwake('activity');
             updateHeard('听到：' + text);
             await speak(pick(WAKE_LINES)); return;
           }
           const quickApp = matchQuickApp(hit.rest);
-          S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+          S.awake = true; touchAwake('activity');
           if (quickApp) { await handleQuickApp(quickApp, hit.rest); return; }
           const petIntent = matchPetIntent(hit.rest);
           if (petIntent) { updateHeard('听到：' + hit.rest); await handlePetIntent(petIntent, hit.rest); return; }
-          if (isStopNorm(hit.rest)) { S.awake = false; S.wakeFresh = true; updateHeard('听到：' + text); await speak(pick(SLEEP_LINES)); return; }
+          if (isStopNorm(hit.rest)) { enterStandby('sleep-word'); updateHeard('听到：' + text); await speak(pick(SLEEP_LINES)); return; }
           updateHeard('听到：' + hit.rest);
           await handleCommand(hit.rest); return;
         }
@@ -1465,9 +1492,9 @@ window.__ModuleLoader__.load({
         const quickApp = matchQuickApp(norm);
         if (quickApp) { await handleQuickApp(quickApp, String(text).trim()); return; }
         const petIntent = matchPetIntent(norm);
-        if (petIntent) { S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS; await handlePetIntent(petIntent, String(text).trim()); return; }
-        if (isStopNorm(norm)) { S.awake = false; S.wakeFresh = true; await speak(pick(SLEEP_LINES)); return; }
-        if (isCancelNorm(norm)) { S.awake = false; S.wakeFresh = true; await speak('好～那我先休息了，需要我再喊「大肥鱼」。'); return; }
+        if (petIntent) { S.awake = true; touchAwake('activity'); await handlePetIntent(petIntent, String(text).trim()); return; }
+        if (isStopNorm(norm)) { enterStandby('sleep-word'); await speak(pick(SLEEP_LINES)); return; }
+        if (isCancelNorm(norm)) { enterStandby('sleep-word'); await speak('好～那我先休息了，需要我再喊「大肥鱼」。'); return; }
         updateHeard('听到：' + text);
         await handleCommand(String(text).trim());
       }
@@ -1492,7 +1519,7 @@ window.__ModuleLoader__.load({
           if (rms < thr) { S.noise = S.noise * 0.92 + Math.min(rms, 0.06) * 0.08; S.hot = 0; }
           else {
             S.hot++;
-            if (S.hot >= 2) { S.capturing = true; S.seg = S.pre.slice(); S.pre = []; S.silence = 0; S.voiced = 1; }
+            if (S.hot >= 2) { S.capturing = true; S.seg = S.pre.slice(); S.pre = []; S.silence = 0; S.voiced = 1; if (S.awake) touchAwake('voice-activity'); }
           }
         } else {
           S.seg.push(frame);
@@ -1583,7 +1610,7 @@ window.__ModuleLoader__.load({
         if (S.enabled) return;
         try {
           await startMic();
-          S.enabled = true; S.awake = false;
+          S.enabled = true; S.awake = false; S.awakeUntil = 0; S.lastActivityAt = 0; S.lastActivityKind = 'enabled';
           try { localStorage.setItem(KEYS.enabled, '1'); } catch { /* ignore */ }
           updateHeard('在听啦～喊一声「大肥鱼」，有事直接吩咐我就行。');
           setPhase('standby');
@@ -1612,7 +1639,7 @@ window.__ModuleLoader__.load({
       }
       function disableVoice() {
         const wasEnabled = S.enabled;
-        S.enabled = false; S.awake = false;
+        S.enabled = false; S.awake = false; S.awakeUntil = 0; S.lastActivityAt = 0; S.lastActivityKind = 'disabled';
         if (S.jobId) { const id = S.jobId; S.jobId = null; postJSON(API + '/cancel', { jobId: id }).catch(() => {}); }
         stopMic();
         try { localStorage.setItem(KEYS.enabled, '0'); } catch { /* ignore */ }

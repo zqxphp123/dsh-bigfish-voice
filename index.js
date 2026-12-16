@@ -24,6 +24,7 @@ export const inject = ['webServer', 'sessionController', 'workspaceRegistry'];
 const ROUTE_PREFIX = '/bigfish-voice';
 const PKG = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 export const version = PKG.version || '0.0.0';
+export const voiceSessionRevision = 'live-30s-v1';
 
 // 固定指令快速直连：只打开白名单里的本机应用，不拼 shell、不经过大模型。
 // 路径为 macOS 常见安装位置；也可把应用放在 ~/Applications 下（resolveQuickApp 会一并检查）。
