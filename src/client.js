@@ -154,6 +154,8 @@ window.__ModuleLoader__.load({
   .recItem .recName { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .recItem button { border: none; background: transparent; color: #5265bd; cursor: pointer; font-size: 11px; padding: 2px 4px; font-family: inherit; }
   .recItem button:hover { text-decoration: underline; }
+  .recItem button.previewStop { color: #b4233c; font-weight: 700; background: #ffe8ed; border-radius: 6px; padding: 2px 6px; text-decoration: none; }
+  .recItem button.previewStop:hover { background: #ffd9e1; text-decoration: none; }
   .stopBtn { width: 100%; margin-top: 7px; border: 1px solid #fecdd3; background: #fff1f2; color: #be123c; border-radius: 10px; padding: 7px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
   .stopBtn:hover { background: #ffe4e6; }
   [hidden] { display: none !important; }
@@ -265,6 +267,7 @@ window.__ModuleLoader__.load({
         orbPos: { x: 0, y: 0 }, orbDragging: false, wakeFresh: true, panelSide: '',
         rec: { state: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, seconds: 0 }, importing: false,
         custom: { ready: {}, recordings: [], active: 'default' },
+        previewId: '', previewAudio: null,
         lip: { ac: null, analyser: null, buf: null, freq: null, src: null, playing: false },
         disposed: false, raf: 0, timers: new Set(),
       };
@@ -360,7 +363,7 @@ window.__ModuleLoader__.load({
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, speaking: S.speaking, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging });
+      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, speaking: S.speaking, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -824,18 +827,44 @@ window.__ModuleLoader__.load({
       }
       function updateRecRecAfter(rec) { if (S.rec === rec) resetRecState(); updateRecUI(); }
       async function deleteRecording(id) {
+        if (S.previewId === id) stopPreview('');
         try { const data = await postJSON(API + '/voice/delete', { id }); if (!data || !data.ok) throw new Error(data && data.message || '删除失败'); S.custom.recordings = data.recordings || []; S.custom.active = data.active || 'default'; if (S.voice === 'custom:' + id) { S.voice = TTS_FALLBACK; try { localStorage.setItem(KEYS.voice, S.voice); } catch { /* ignore */ } } rebuildVoiceSelect(); renderRecordings(); recSetStatus('已删除这个音色。'); }
         catch (e) { recSetStatus('删除失败：' + shortErr(e)); }
       }
+      function stopPreview(message) {
+        const a = S.previewAudio; S.previewAudio = null; S.previewId = '';
+        if (a) { try { a.onended = null; a.onerror = null; a.pause(); try { a.currentTime = 0; } catch { /* ignore */ } } catch { /* ignore */ } }
+        renderRecordings();
+        if (message) recSetStatus(message);
+      }
       function previewRecording(id) {
-        try { if (S.previewAudio) { S.previewAudio.pause(); S.previewAudio = null; } const a = new Audio(API + '/voice/audio?id=' + encodeURIComponent(id)); a.volume = Math.max(0, Math.min(1, S.volume)); S.previewAudio = a; a.onended = () => { if (S.previewAudio === a) S.previewAudio = null; }; a.play().catch((e) => recSetStatus('试听失败：' + shortErr(e))); } catch (e) { recSetStatus('试听失败：' + shortErr(e)); }
+        // 同一个录音再次点击：结束试听，不再继续播放。
+        if (S.previewAudio && S.previewId === id) { stopPreview('已结束试听。'); return; }
+        try {
+          const old = S.previewAudio;
+          if (old) { S.previewAudio = null; S.previewId = ''; try { old.onended = null; old.onerror = null; old.pause(); } catch { /* ignore */ } }
+          const rec = (S.custom.recordings || []).find((r) => r.id === id);
+          const a = new Audio(API + '/voice/audio?id=' + encodeURIComponent(id)); a.volume = Math.max(0, Math.min(1, S.volume));
+          S.previewAudio = a; S.previewId = id;
+          const clear = () => { if (S.previewAudio === a) { S.previewAudio = null; S.previewId = ''; renderRecordings(); } };
+          a.onended = () => { clear(); recSetStatus('试听结束。'); };
+          a.onerror = () => { clear(); recSetStatus('试听失败：音频加载出错，请再试一次。'); };
+          renderRecordings();
+          recSetStatus('正在试听「' + ((rec && rec.name) || '我的音色') + '」…再点一下「结束试听」可随时停止。');
+          const p = a.play();
+          if (p && typeof p.catch === 'function') p.catch((e) => { if (S.previewAudio === a) { clear(); recSetStatus('试听失败：' + shortErr(e)); } });
+        } catch (e) { S.previewAudio = null; S.previewId = ''; renderRecordings(); recSetStatus('试听失败：' + shortErr(e)); }
       }
       function renderRecordings() {
         if (!el.recList) return; el.recList.textContent = '';
         for (const rec of S.custom.recordings || []) {
           const row = document.createElement('div'); row.className = 'recItem';
           const nm = document.createElement('span'); nm.className = 'recName'; nm.textContent = '🎤 ' + rec.name + ' · ' + Number(rec.seconds || 0).toFixed(1) + '秒'; nm.title = rec.name;
-          const play = document.createElement('button'); play.type = 'button'; play.textContent = '试听'; play.addEventListener('click', () => previewRecording(rec.id));
+          const playing = !!(S.previewAudio && S.previewId === rec.id);
+          const play = document.createElement('button'); play.type = 'button'; play.dataset.previewId = rec.id; play.dataset.previewState = playing ? 'playing' : 'idle';
+          play.textContent = playing ? '■ 结束试听' : '▶ 试听'; play.title = playing ? '结束当前试听' : '试听这个音色'; play.setAttribute('aria-pressed', playing ? 'true' : 'false');
+          if (playing) play.className = 'previewStop';
+          play.addEventListener('click', () => previewRecording(rec.id));
           const del = document.createElement('button'); del.type = 'button'; del.textContent = '删除'; del.addEventListener('click', () => deleteRecording(rec.id));
           row.appendChild(nm); row.appendChild(play); row.appendChild(del); el.recList.appendChild(row);
         }
@@ -1390,7 +1419,7 @@ window.__ModuleLoader__.load({
         if (S.jobId) { try { const id = S.jobId; fetch(API + '/cancel', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobId: id }), keepalive: true }); } catch { /* ignore */ } }
         S.enabled = false; S.jobId = null;
         try { resetRecState(); } catch { /* ignore */ }
-        try { if (S.previewAudio) { S.previewAudio.pause(); S.previewAudio = null; } } catch { /* ignore */ }
+        try { if (S.previewAudio) { S.previewAudio.onended = null; S.previewAudio.onerror = null; S.previewAudio.pause(); S.previewAudio = null; S.previewId = ''; } } catch { /* ignore */ }
         try { if (S.hostCleanupOrbEvents) { /* already cleaned above */ } } catch { /* ignore */ }
         stopMic();
         try { if (S.lip && S.lip.ac) S.lip.ac.close(); } catch { /* ignore */ }
