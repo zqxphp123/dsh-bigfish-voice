@@ -32,7 +32,7 @@ window.__ModuleLoader__.load({
       '取消当前任务', '取消大肥鱼任务', '取消语音任务', '不要继续了', '不用继续了', '别再做了', '别继续了',
     ]);
     const ACK_LINES = ['好嘞，我这就去办！', '收到，马上安排～', '交给我吧，稍等一下。'];
-    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1', name: 'bigfishVoice.name.v1', wake: 'bigfishVoice.wake.v1' };
+    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1', orbMode: 'bigfishVoice.orbMode.v1', name: 'bigfishVoice.name.v1', wake: 'bigfishVoice.wake.v1' };
     const AWAKE_MS = 30000; // 交流会话空闲时限：连续 30 秒没有新交流才回到待机；唤醒、语音、快捷指令、桌宠指令、任务回复都会续期
     const CANCEL_CONFIRM_MS = 10000;   // 二次确认窗口；超时后任务继续运行
     const CANCEL_CONFIRM_COOLDOWN_MS = 350; // 提示语念完后留一点余量，避免尾音被当成确认
@@ -265,7 +265,9 @@ window.__ModuleLoader__.load({
     <button class="stopBtn" id="stopBtn" hidden>⏹ 打断播报</button>
     <form class="typeRow" id="typeForm" autocomplete="off"><input id="typeInput" maxlength="500" placeholder="也可以打字：大肥鱼，打开浏览器…" aria-label="文字指令"><button class="send" type="submit">发送</button></form>
     <details class="settings">
-      <summary>音色、称呼与灵敏度</summary>
+      <summary>悬浮图标、音色与称呼</summary>
+      <div class="settingRow"><label for="orbModeSel">悬浮图标</label><select id="orbModeSel"><option value="desktop">独立桌面悬浮（推荐）</option><option value="page">页面内悬浮</option></select></div>
+      <div class="identityNote" id="orbModeNote">独立桌面悬浮：图标显示在电脑桌面最上层，切走或最小化 DSH 也能看到；切换后立即生效并记住选择。</div>
       <div class="identityBox" id="identityBox">
         <div class="settingRow"><label for="assistantName">助手名称</label><input class="textInput" id="assistantName" maxlength="12" placeholder="例如：大肥鱼" aria-label="助手名称" autocomplete="off"><button type="button" class="miniBtn" id="saveIdentityBtn">保存称呼</button></div>
         <div class="settingRow"><label for="wakeInput">唤醒词</label><input class="textInput" id="wakeInput" maxlength="12" placeholder="留空则跟随名称" aria-label="语音唤醒词" autocomplete="off"></div>
@@ -291,7 +293,7 @@ window.__ModuleLoader__.load({
 
       document.body.appendChild(host);
       const $ = (id) => shadow.getElementById(id);
-      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn'), panelTitle: $('panelTitle'), versionLine: $('versionLine'), orbBubble: $('orbBubble'), orbBubbleText: $('orbBubbleText'), assistantName: $('assistantName'), wakeInput: $('wakeInput'), saveIdentityBtn: $('saveIdentityBtn'), identityNote: $('identityNote') };
+      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn'), panelTitle: $('panelTitle'), versionLine: $('versionLine'), orbBubble: $('orbBubble'), orbBubbleText: $('orbBubbleText'), assistantName: $('assistantName'), wakeInput: $('wakeInput'), saveIdentityBtn: $('saveIdentityBtn'), identityNote: $('identityNote'), orbModeSel: $('orbModeSel'), orbModeNote: $('orbModeNote') };
 
       const savedSens = parseFloat(localStorage.getItem(KEYS.sens) || '1');
       const savedVol = parseFloat(localStorage.getItem(KEYS.volume) || '1');
@@ -309,6 +311,7 @@ window.__ModuleLoader__.load({
         panelOpen: false, logs: [], hintTimer: null, audio: null, audioUrl: null,
         talk: 0, talkMood: '', liveTimer: null, liveUntil: 0,
         orbPos: { x: 0, y: 0 }, orbDragging: false, wakeFresh: true, panelSide: '', name: initialName, wakeWord: initialWake, orbBubbleText: '', orbBubbleSide: '' ,
+        orbMode: (() => { try { return localStorage.getItem(KEYS.orbMode) === 'page' ? 'page' : 'desktop'; } catch { return 'desktop'; } })(),
         rec: { state: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, seconds: 0 }, importing: false,
         custom: { ready: {}, recordings: [], active: 'default' },
         previewId: '', previewAudio: null,
@@ -660,7 +663,7 @@ window.__ModuleLoader__.load({
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null, assistantName: assistantName(), wakeWord: wakeWord(), orbBubble: S.orbBubbleText || '', orbBubbleShown: !!(el.orbBubble && el.orbBubble.classList.contains('show')), orbBubbleSide: S.orbBubbleSide || '', orbBubbleRect: (() => { try { if (el.orbBubble && el.orbBubble.classList.contains('show')) { const r = el.orbBubble.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; } } catch { /* ignore */ } return null; })(), loggingMessages: S.logs.map((m) => ({ role: m.role, text: m.text })), lastChatKind: S.lastChatKind || '', lastChatText: S.lastChatText || '' });
+        window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null, assistantName: assistantName(), wakeWord: wakeWord(), orbBubble: S.orbBubbleText || '', orbBubbleShown: !!(el.orbBubble && el.orbBubble.classList.contains('show')), orbBubbleSide: S.orbBubbleSide || '', orbBubbleRect: (() => { try { if (el.orbBubble && el.orbBubble.classList.contains('show')) { const r = el.orbBubble.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; } } catch { /* ignore */ } return null; })(), loggingMessages: S.logs.map((m) => ({ role: m.role, text: m.text })), lastChatKind: S.lastChatKind || '', lastChatText: S.lastChatText || '', orbMode: S.orbMode, desktopManaged: !!desktopSync.managed });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -2034,7 +2037,25 @@ window.__ModuleLoader__.load({
       function desktopSnapshot() {
         let mood = 'sleep'; try { mood = moodNow(); } catch { /* ignore */ }
         let bubble = ''; if (!S.panelOpen) bubble = String(S.orbBubbleText || '').trim();
-        return { phase: S.phase || 'off', awake: !!S.awake, enabled: !!S.enabled, speaking: !!S.speaking, recognizing: !!S.recognizing, busy: !!S.busy, talk: Number(S.talk || 0), mood, panelOpen: !!S.panelOpen, bubble, name: assistantName(), version: BIGFISH_VERSION };
+        return { phase: S.phase || 'off', awake: !!S.awake, enabled: !!S.enabled, speaking: !!S.speaking, recognizing: !!S.recognizing, busy: !!S.busy, talk: Number(S.talk || 0), mood, panelOpen: !!S.panelOpen, bubble, name: assistantName(), version: BIGFISH_VERSION, showOrb: S.orbMode !== 'page' };
+      }
+      function updateOrbModeUI() {
+        const mode = S.orbMode === 'page' ? 'page' : 'desktop';
+        if (el.orbModeSel) el.orbModeSel.value = mode;
+        if (el.orbModeNote) el.orbModeNote.textContent = mode === 'desktop'
+          ? '独立桌面悬浮：图标显示在电脑桌面最上层，切走或最小化 DSH 也能看到；切换后立即生效并记住选择。'
+          : '页面内悬浮：图标显示在 DSH 页面里并随页面一起收起；切换后立即生效并记住选择。';
+      }
+      function setOrbMode(mode, { persist = true, closePanel = false } = {}) {
+        const next = mode === 'page' ? 'page' : 'desktop';
+        S.orbMode = next;
+        if (persist) { try { localStorage.setItem(KEYS.orbMode, next); } catch { /* ignore */ } }
+        updateOrbModeUI();
+        if (closePanel && S.panelOpen) {
+          S.panelOpen = false; el.panel.classList.remove('open');
+          if (S.liveUntil && performance.now() > S.liveUntil) { S.liveUntil = 0; setLiveBubble(''); } else syncOrbBubbleVisibility();
+        }
+        desktopTick();
       }
       async function desktopTick() {
         if (S.disposed || desktopSync.busy) return;
@@ -2058,7 +2079,8 @@ window.__ModuleLoader__.load({
           try { r = await fetch(`${desktopSync.info.url}state`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + desktopSync.info.token }, body: JSON.stringify(desktopSnapshot()), signal: ctl ? ctl.signal : undefined }); } finally { clearTimeout(to); }
           if (!r.ok) throw new Error('desktop http ' + r.status);
           const d = await r.json();
-          const helperAlive = !!(d && d.orbVisible !== false);
+          const wantDesktop = S.orbMode !== 'page';
+          const helperAlive = wantDesktop && !!(d && d.orbVisible !== false);
           if (d && (d.version || d.pos || typeof d.clickSeq === 'number')) {
             setDesktopManaged(helperAlive);
             if (helperAlive) syncDesktopOrbPos(d.pos);
@@ -2084,6 +2106,8 @@ window.__ModuleLoader__.load({
       el.sensRange.addEventListener('input', () => { const v = parseFloat(el.sensRange.value); if (Number.isFinite(v)) { S.sens = v; try { localStorage.setItem(KEYS.sens, String(v)); } catch { /* ignore */ } } });
       if (el.stopBtn) el.stopBtn.addEventListener('click', () => { if (stopSpeaking()) showHint('已打断播报；后台任务不受影响，完成后结果仍会留在记录里。', false, 2600); });
       if (el.volRange) el.volRange.addEventListener('input', () => { const v = parseFloat(el.volRange.value); if (Number.isFinite(v)) { S.volume = Math.min(1, Math.max(0, v)); if (el.volVal) el.volVal.textContent = Math.round(S.volume * 100) + '%'; try { localStorage.setItem(KEYS.volume, String(S.volume)); } catch { /* ignore */ } } });
+      if (el.orbModeSel) el.orbModeSel.addEventListener('change', () => { setOrbMode(el.orbModeSel.value, { persist: true, closePanel: true }); });
+      updateOrbModeUI();
       async function loadWorkspaceSettings() {
         if (!el.workspaceName) return;
         try { const r = await getJSON(API + '/settings'); if (r && r.ok) { el.workspaceName.value = r.workspaceTitle || '大肥鱼'; if (el.workspaceNote) el.workspaceNote.textContent = '当前工作区：「' + (r.workspaceTitle || '大肥鱼') + '」。每次唤醒都会在这里新建一个普通会话，历史可在侧栏回看。'; } } catch { /* host 可能尚未重载 */ }
