@@ -19,7 +19,7 @@ window.__ModuleLoader__.load({
     const WAKE_LINES = ['哎，我在呢！有什么事吩咐呀？', '来啦来啦，大肥鱼报到！', '嗯？叫我呀，说吧，要我做什么？', '在的在的，你说吧！'];
     const SLEEP_LINES = ['好嘞，那我先歇着啦，有事再喊我～', '行，我先睡啦，需要我的时候叫一声“大肥鱼”就行。'];
     const ACK_LINES = ['好嘞，我这就去办！', '收到，马上安排～', '交给我吧，稍等一下。'];
-    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1', calib: 'bigfishVoice.calibrate.v1' };
+    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1' };
     const AWAKE_MS = 30000;
     const ORB_SIZE = 72;       // 悬浮图标边长
     const ORB_EDGE = 6;        // 图标与视口边缘的最小留白
@@ -150,8 +150,6 @@ window.__ModuleLoader__.load({
   .recSave { display: flex; gap: 6px; margin-top: 7px; }
   .recSave input { flex: 1; min-width: 0; border: 1px solid #dbe1f5; border-radius: 8px; padding: 5px 8px; font-size: 12px; color: #17203d; background: #fff; font-family: inherit; }
   .recList { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
-  .calRow { margin-top: 6px; }
-  .calNote { margin-top: 4px; font-size: 10.5px; line-height: 1.5; color: #7380a8; }
   .recItem { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #47547a; }
   .recItem .recName { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .recItem button { border: none; background: transparent; color: #5265bd; cursor: pointer; font-size: 11px; padding: 2px 4px; font-family: inherit; }
@@ -238,8 +236,6 @@ window.__ModuleLoader__.load({
         <div class="recLive" id="recLive" hidden><span class="recDot"></span><span id="recTime">0.0 秒</span><span>正在听你说话…</span></div>
         <div class="recSave" id="recSave" hidden><input id="voiceName" maxlength="24" placeholder="给音色起个名字，如：我的声音" aria-label="音色名称"><button type="button" class="miniBtn" id="recStopBtn">停止并保存</button></div>
         <div class="recList" id="recList"></div>
-        <div class="settingRow calRow"><label for="calibSel">音色保真校准</label><select id="calibSel"><option value="6">精校 · 6 条候选（推荐）</option><option value="3">均衡 · 3 条候选</option><option value="1">快速 · 原声直出</option></select></div>
-        <div class="calNote">对同一句播报生成多条候选，自动挑出与导入原声声纹最接近的一条，减少忽高忽低、忽亮忽闷的音色漂移；只对克隆音色生效，选中后首次合成会更久一点。</div>
       </div>
       <div class="settingRow"><label for="sensRange">麦克风灵敏度</label><input id="sensRange" type="range" min="0.6" max="2" step="0.1" value="1"></div>
     </details>
@@ -252,7 +248,7 @@ window.__ModuleLoader__.load({
 
       document.body.appendChild(host);
       const $ = (id) => shadow.getElementById(id);
-      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), calibSel: $('calibSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn') };
+      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn') };
 
       const savedSens = parseFloat(localStorage.getItem(KEYS.sens) || '1');
       const savedVol = parseFloat(localStorage.getItem(KEYS.volume) || '1');
@@ -262,7 +258,6 @@ window.__ModuleLoader__.load({
         pre: [], seg: [], silence: 0, voiced: 0, sampleRate: 16000,
         voice: localStorage.getItem(KEYS.voice) || TTS_FALLBACK,
         sens: Number.isFinite(savedSens) && savedSens > 0.2 ? Math.min(2, Math.max(0.6, savedSens)) : 1,
-        calib: [1, 2, 3, 6].includes(Number(localStorage.getItem(KEYS.calib))) ? Number(localStorage.getItem(KEYS.calib)) : 6,
         volume: Number.isFinite(savedVol) ? Math.min(1, Math.max(0, savedVol)) : 1,
         speakSeq: 0, stopAudio: null, petBusy: false, petLockId: null,
         panelOpen: false, logs: [], hintTimer: null, audio: null, audioUrl: null,
@@ -274,7 +269,6 @@ window.__ModuleLoader__.load({
         disposed: false, raf: 0, timers: new Set(),
       };
       if (el.sensRange) el.sensRange.value = String(S.sens);
-      try { if (el.calibSel) el.calibSel.value = String(S.calib); } catch { /* ignore */ }
       try { if (el.voiceSel) el.voiceSel.value = S.voice; } catch { /* ignore */ }
       try { if (el.volRange) el.volRange.value = String(S.volume); if (el.volVal) el.volVal.textContent = Math.round(S.volume * 100) + '%'; } catch { /* ignore */ }
 
@@ -606,12 +600,12 @@ window.__ModuleLoader__.load({
 
       // 用户录入的音色（MOSS-TTS-Nano 在本机零样本克隆）；WAV 直接合成成 Blob 播放。
       async function fetchLocalTts(speech, voiceId) {
-        const vkey = 'custom:' + voiceId; const key = vkey + '\ncalib' + S.calib + '\n' + speech;
+        const vkey = 'custom:' + voiceId; const key = vkey + '\n' + speech;
         const hit = ttsCache.get(key); if (hit) return hit;
         const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch { /* ignore */ } }, 185000) : null;
         try {
-          const res = await fetch(API + '/voice/synthesize', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: speech, voiceId, calibration: S.calib }), signal: ctl ? ctl.signal : undefined });
+          const res = await fetch(API + '/voice/synthesize', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: speech, voiceId }), signal: ctl ? ctl.signal : undefined });
           let data = null; try { data = await res.json(); } catch { data = null; }
           if (!data) throw new Error('HTTP ' + res.status);
           if (!data.ok || !data.audioBase64) throw new Error(data.message || '本地音色合成失败');
@@ -1349,7 +1343,6 @@ window.__ModuleLoader__.load({
       el.toggleBtn.addEventListener('click', async () => { if (!S.enabled) { ensureLipEngine(); } if (S.enabled) { disableVoice(); } else { el.toggleBtn.disabled = true; try { await enableVoice(true); } finally { el.toggleBtn.disabled = false; } } });
       el.typeForm.addEventListener('submit', (ev) => { ev.preventDefault(); const v = (el.typeInput.value || '').trim(); if (!v) return; el.typeInput.value = ''; updateHeard('输入：' + v); ensureLipEngine(); routeUtterance(v, { typed: true }).catch((e) => addLog('system', shortErr(e))); });
       el.voiceSel.addEventListener('change', () => { S.voice = el.voiceSel.value || TTS_FALLBACK; try { localStorage.setItem(KEYS.voice, S.voice); } catch { /* ignore */ } if (S.voice.startsWith('custom:')) showHint('已选择本机克隆音色：首次播报要先在本机合成，可能要等几秒。', false, 4200); });
-      el.calibSel && el.calibSel.addEventListener('change', () => { const v = Number(el.calibSel.value); if ([1, 2, 3, 6].includes(v)) { S.calib = v; try { localStorage.setItem(KEYS.calib, String(v)); } catch { /* ignore */ } ttsCache.clear(); showHint(v > 1 ? ('已开启音色保真校准：每次合成会挑出最像导入原声的一条（' + v + ' 选 1），首次稍慢。') : '已切换为快速直出：不做候选校准。', false, 3600); } });
       el.sensRange.addEventListener('input', () => { const v = parseFloat(el.sensRange.value); if (Number.isFinite(v)) { S.sens = v; try { localStorage.setItem(KEYS.sens, String(v)); } catch { /* ignore */ } } });
       if (el.stopBtn) el.stopBtn.addEventListener('click', () => { if (stopSpeaking()) showHint('已打断播报；后台任务不受影响，完成后结果仍会留在记录里。', false, 2600); });
       if (el.volRange) el.volRange.addEventListener('input', () => { const v = parseFloat(el.volRange.value); if (Number.isFinite(v)) { S.volume = Math.min(1, Math.max(0, v)); if (el.volVal) el.volVal.textContent = Math.round(S.volume * 100) + '%'; try { localStorage.setItem(KEYS.volume, String(S.volume)); } catch { /* ignore */ } } });

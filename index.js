@@ -360,7 +360,7 @@ export function apply(ctx, config = {}) {
     const seconds = dataBytes / (rate * channels * (bits / 8));
     return { rate, channels, bits, seconds };
   }
-  function runSynth(text, voiceId, calibration = 6) {
+  function runSynth(text, voiceId) {
     return new Promise((resolve, reject) => {
       const idx = readVoiceIndex();
       const id = voiceId || idx.active || 'default';
@@ -398,8 +398,7 @@ export function apply(ctx, config = {}) {
           finish(resolve, { ok: true, audioBase64: wav.toString('base64'), mime: 'audio/wav', seconds: Math.round(wi.seconds * 100) / 100, voiceId: id, engine: 'MOSS-TTS-Nano-100M · MLX 本机' });
         } catch (e) { finish(reject, e); }
       });
-      const candidates = Math.max(1, Math.min(8, Math.round(Number(calibration) || 6)));
-      child.stdin.end(JSON.stringify({ model: voiceModel, ref, text, out, maxTokens: 1024, candidates, seed: 17 }));
+      child.stdin.end(JSON.stringify({ model: voiceModel, ref, text, out, maxTokens: 1024 }));
     });
   }
 
@@ -495,7 +494,7 @@ export function apply(ctx, config = {}) {
         if (text.length > 1500) return sendJson(res, 400, { ok: false, code: 'too-long', message: '这段文字太长了' });
         if (synthBusy) return sendJson(res, 409, { ok: false, code: 'busy', message: '还在合成上一段语音' });
         synthBusy = true;
-        try { return sendJson(res, 200, await runSynth(text, body && body.voiceId, body && body.calibration)); }
+        try { return sendJson(res, 200, await runSynth(text, body && body.voiceId)); }
         catch (e) { return sendJson(res, 503, { ok: false, code: e.code || 'synth', message: e.message || '本地音色合成失败' }); }
         finally { synthBusy = false; }
       }
