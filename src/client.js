@@ -13,8 +13,16 @@ window.__ModuleLoader__.load({
     const PET = '/dsh-pet-7340';
     const PET_ID = 'main';
     const TTS_FALLBACK = 'edge/zh-CN-XiaoyiNeural';
-    const WAKE_WORDS = ['大肥鱼', '大肥魚', '大飞鱼', '大肥渔', '大肥漁', '肥鱼', '肥魚'];
-    const STOP_WORDS = new Set(['睡觉', '睡吧', '去睡觉', '退下', '退下吧', '退出', '关闭语音', '关掉语音', '关闭监听', '不用了', '没事了', '没有了', '再见', '拜拜', '先这样', '你先休息', '你先休息吧', '你可以休息了', '好了你可以休息了', '休息吧', '暂停监听']);
+    const DEFAULT_NAME = '大肥鱼';
+    const DEFAULT_WAKE_WORDS = ['大肥鱼', '大肥魚', '大飞鱼', '大肥渔', '大肥漁', '肥鱼', '肥魚'];
+    const STOP_WORDS = new Set([
+      '睡觉', '睡吧', '去睡觉', '退下', '退下吧', '退出', '关闭语音', '关掉语音', '关闭监听', '不用了', '没事了', '没有了', '再见', '拜拜', '先这样', '你先休息', '你先休息吧', '你可以休息了', '好了你可以休息了', '休息吧', '暂停监听',
+      // 自然结束对话：晚安 / 待机 / 休眠 / 结束交流等
+      '晚安', '晚安啦', '晚安呀', '晚安哦', '晚安吧', '晚安了', '好梦', '做个好梦', '睡个好觉', '我要睡觉了', '我要睡了', '我睡了', '我先睡了', '先睡了', '先睡吧', '去睡吧', '睡觉吧', '睡觉啦', '睡觉去', '去休息吧', '休息去吧', '你休息吧', '你先去休息吧',
+      '待机', '待机吧', '待机啦', '先待机', '先待机吧', '进入待机', '回待机', '去待机', '休眠', '休眠吧', '进入休眠', '退出休眠', '开启待机',
+      '结束对话', '结束交流', '结束聊天', '结束本次对话', '结束本次交流', '结束当前对话', '结束当前交流', '退出对话', '退出交流', '退出聊天', '退出聊天模式', '关闭对话', '不聊了', '先不聊了', '今天不聊了', '今天就到这里', '今天就到这', '先这样吧', '下次再聊', '拜拜啦', '再见啦', '退下休息',
+    ]);
+    const escapeRe = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const CANCEL_WORDS = new Set([
       '停', '停下', '停止', '取消', '取消吧', '取消任务', '停一下', '停一停', '停停停', '停停下', '停停下吧',
       '别做了', '不用做了', '算了', '算了别做了', '停下吧', '停下来', '暂停', '中止', '终止', '不要做了',
@@ -23,10 +31,8 @@ window.__ModuleLoader__.load({
       '停止任务', '停止当前任务', '停止大肥鱼任务', '停止语音任务', '中止任务', '中止当前任务',
       '取消当前任务', '取消大肥鱼任务', '取消语音任务', '不要继续了', '不用继续了', '别再做了', '别继续了',
     ]);
-    const WAKE_LINES = ['哎，我在呢！有什么事吩咐呀？', '来啦来啦，大肥鱼报到！', '嗯？叫我呀，说吧，要我做什么？', '在的在的，你说吧！'];
-    const SLEEP_LINES = ['好嘞，那我先歇着啦，有事再喊我～', '行，我先睡啦，需要我的时候叫一声“大肥鱼”就行。'];
     const ACK_LINES = ['好嘞，我这就去办！', '收到，马上安排～', '交给我吧，稍等一下。'];
-    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1' };
+    const KEYS = { enabled: 'bigfishVoice.enabled.v1', voice: 'bigfishVoice.voice.v1', sens: 'bigfishVoice.sens.v1', volume: 'bigfishVoice.volume.v1', orbPos: 'bigfishVoice.orbPos.v1', name: 'bigfishVoice.name.v1', wake: 'bigfishVoice.wake.v1' };
     const AWAKE_MS = 30000; // 交流会话空闲时限：连续 30 秒没有新交流才回到待机；唤醒、语音、快捷指令、桌宠指令、任务回复都会续期
     const CANCEL_CONFIRM_MS = 10000;   // 二次确认窗口；超时后任务继续运行
     const CANCEL_CONFIRM_COOLDOWN_MS = 350; // 提示语念完后留一点余量，避免尾音被当成确认
@@ -214,6 +220,22 @@ window.__ModuleLoader__.load({
   .heroTag.live i { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.2); animation: breathe 1.4s ease-in-out infinite; }
   .hero .liveBubble { position: absolute; right: 12px; top: 11px; z-index: 2; max-width: 128px; padding: 4px 9px; border-radius: 12px 12px 4px 12px; background: rgba(255,255,255,.86); color: #263988; font-size: 11px; font-weight: 600; line-height: 1.42; box-shadow: 0 3px 10px rgba(54,83,190,.14); opacity: 0; transform: translateY(3px); transition: opacity .18s ease, transform .18s ease; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
   .hero .liveBubble.show { opacity: 1; transform: none; }
+  /* 面板关闭时的悬浮气泡：贴在图标上/下/左/右，随位置自动换边；蓝白粗描边参考 dsh-pet 的对话泡。 */
+  .orbBubble { --tail-x: 50%; --tail-y: 50%; position: absolute; left: 0; top: 0; z-index: 10; width: max-content; max-width: min(264px, calc(100vw - 24px)); padding: 10px 14px; border-radius: 20px; border: 2.5px solid #273773; background: #f9fbff; color: #1c2a5e; font-size: 13px; font-weight: 650; line-height: 1.58; letter-spacing: .12px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 10px 26px rgba(30, 52, 128, .24), inset 0 1px 0 #ffffff; opacity: 0; visibility: hidden; transform: scale(.86); transition: opacity .16s ease, transform .19s cubic-bezier(.2,.9,.3,1.2), visibility .16s; pointer-events: none; isolation: isolate; }
+  .orbBubble.show { opacity: 1; visibility: visible; transform: none; }
+  .orbBubble::before { content: ''; position: absolute; width: 14px; height: 14px; background: #f9fbff; z-index: -1; border: 2.5px solid #273773; border-radius: 2px; box-sizing: border-box; }
+  .orbBubble[data-side="above"]::before { left: var(--tail-x); bottom: -8.5px; transform: translateX(-50%) rotate(45deg); border-top: 0; border-left: 0; }
+  .orbBubble[data-side="below"]::before { left: var(--tail-x); top: -8.5px; transform: translateX(-50%) rotate(45deg); border-right: 0; border-bottom: 0; }
+  .orbBubble[data-side="right"]::before { top: var(--tail-y); left: -8.5px; transform: translateY(-50%) rotate(45deg); border-top: 0; border-right: 0; }
+  .orbBubble[data-side="left"]::before { top: var(--tail-y); right: -8.5px; transform: translateY(-50%) rotate(45deg); border-left: 0; border-bottom: 0; }
+  .orbBubble .bubbleDot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #4f7cff; box-shadow: 0 0 0 3px rgba(79,124,255,.15); vertical-align: 1px; }
+  .identityBox { margin-top: 8px; padding: 7px 8px 8px; border-radius: 11px; background: #f3f6ff; border: 1px solid #e0e8ff; }
+  .identityBox .settingRow { margin-top: 6px; }
+  .identityBox .settingRow:first-child { margin-top: 0; }
+  .identityBox .settingRow label { width: 58px; }
+  .identityBox .textInput { flex: 1; min-width: 0; width: 1px; border: 1px solid #d5ddf7; border-radius: 8px; padding: 4px 7px; font-size: 12px; background: #fff; color: #263156; font-family: inherit; outline: none; }
+  .identityBox .textInput:focus { border-color: #7c93ff; box-shadow: 0 0 0 3px rgba(77,107,254,.12); }
+  .identityNote { margin-top: 5px; font-size: 11px; color: #7b86a5; line-height: 1.5; }
   .version { font-size: 10px; color: #97a1bf; text-align: center; margin-top: 6px; letter-spacing: .2px; }
   .version a { color: #6b7dc2; text-decoration: none; }
 </style>
@@ -222,7 +244,7 @@ window.__ModuleLoader__.load({
     <header>
       <div class="brand">
         <div class="logo" data-bigfish-mark="true">${WHALE_SVG}</div>
-        <div><div class="title">大肥鱼语音助手</div><div class="sub">鲸鱼少女 · 语音唤醒 · DSH 执行 · 桌宠播报</div></div>
+        <div><div class="title" id="panelTitle">大肥鱼语音助手</div><div class="sub">鲸鱼少女 · 语音唤醒 · DSH 执行 · 桌宠播报</div></div>
       </div>
       <button class="icon-btn" id="minBtn" title="收起面板" aria-label="收起面板">×</button>
     </header>
@@ -240,7 +262,12 @@ window.__ModuleLoader__.load({
     <button class="stopBtn" id="stopBtn" hidden>⏹ 打断播报</button>
     <form class="typeRow" id="typeForm" autocomplete="off"><input id="typeInput" maxlength="500" placeholder="也可以打字：大肥鱼，打开浏览器…" aria-label="文字指令"><button class="send" type="submit">发送</button></form>
     <details class="settings">
-      <summary>音色与灵敏度</summary>
+      <summary>音色、称呼与灵敏度</summary>
+      <div class="identityBox" id="identityBox">
+        <div class="settingRow"><label for="assistantName">助手名称</label><input class="textInput" id="assistantName" maxlength="12" placeholder="例如：大肥鱼" aria-label="助手名称" autocomplete="off"><button type="button" class="miniBtn" id="saveIdentityBtn">保存称呼</button></div>
+        <div class="settingRow"><label for="wakeInput">唤醒词</label><input class="textInput" id="wakeInput" maxlength="12" placeholder="留空则跟随名称" aria-label="语音唤醒词" autocomplete="off"></div>
+        <div class="identityNote" id="identityNote">改完点「保存称呼」。唤醒时说新唤醒词，例如「小蓝，您好」；平时也可以直接喊她聊天。</div>
+      </div>
       <div class="settingRow"><label for="volRange">播报音量</label><input id="volRange" type="range" min="0" max="1" step="0.05" value="1"><span id="volVal" style="width:36px;text-align:right;flex:none">100%</span></div>
       <div class="settingRow"><label for="voiceSel">播报音色</label><select id="voiceSel"><option value="edge/zh-CN-XiaoyiNeural">晓伊（活泼女声）</option></select></div>
       <div class="voiceBox" id="voiceBox">
@@ -253,17 +280,21 @@ window.__ModuleLoader__.load({
     </details>
     <div class="wsBox"><div class="settingRow"><label for="workspaceName">语音工作区</label><input class="textInput" id="workspaceName" maxlength="24" placeholder="大肥鱼" aria-label="语音工作区名称"><button type="button" class="miniBtn" id="saveWorkspaceBtn">保存</button></div><div class="wsNote" id="workspaceNote">每次唤醒都会在「大肥鱼」工作区里新建一个普通会话，历史可在侧栏回看。</div></div>
     <div class="hint" id="hint">需保持本页面打开并允许麦克风；结果会显示在桌宠气泡里并由语音念出来。</div>
-    <div class="version">BigFish Voice v${BIGFISH_VERSION} · 鲸鱼女仆形象 · 悬浮图标可拖动</div>
+    <div class="version" id="versionLine">BigFish Voice v${BIGFISH_VERSION} · 鲸鱼女仆形象 · 悬浮图标可拖动</div>
   </section>
+  <div class="orbBubble" id="orbBubble" role="status" aria-live="polite" aria-hidden="true" data-side="above"><span id="orbBubbleText"></span></div>
   <button class="orb" id="orb" title="大肥鱼语音助手（拖动移动 · 点击展开/收起）" aria-label="大肥鱼语音助手，可拖动移动，点击展开或收起"><span class="orbArt">${MASCOT_ORB_SVG}</span><span class="ring"></span><span class="badge"></span></button>
 </div>`;
 
       document.body.appendChild(host);
       const $ = (id) => shadow.getElementById(id);
-      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn') };
+      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn'), panelTitle: $('panelTitle'), versionLine: $('versionLine'), orbBubble: $('orbBubble'), orbBubbleText: $('orbBubbleText'), assistantName: $('assistantName'), wakeInput: $('wakeInput'), saveIdentityBtn: $('saveIdentityBtn'), identityNote: $('identityNote') };
 
       const savedSens = parseFloat(localStorage.getItem(KEYS.sens) || '1');
       const savedVol = parseFloat(localStorage.getItem(KEYS.volume) || '1');
+      const readStoredText = (key, fallback = '') => { try { const v = String(localStorage.getItem(key) || '').trim(); return v || fallback; } catch { return fallback; } };
+      const initialName = readStoredText(KEYS.name, DEFAULT_NAME).slice(0, 12) || DEFAULT_NAME;
+      const initialWake = readStoredText(KEYS.wake, initialName).slice(0, 12) || initialName;
       const S = {
         enabled: false, phase: 'off', awake: false, awakeUntil: 0, lastActivityAt: 0, lastActivityKind: '', busy: false, jobId: null,
         speaking: false, recognizing: false, capturing: false, hot: 0, noise: 0.006, uiLevel: 0,
@@ -274,7 +305,7 @@ window.__ModuleLoader__.load({
         speakSeq: 0, stopAudio: null, petBusy: false, petLockId: null,
         panelOpen: false, logs: [], hintTimer: null, audio: null, audioUrl: null,
         talk: 0, talkMood: '', liveTimer: null, liveUntil: 0,
-        orbPos: { x: 0, y: 0 }, orbDragging: false, wakeFresh: true, panelSide: '',
+        orbPos: { x: 0, y: 0 }, orbDragging: false, wakeFresh: true, panelSide: '', name: initialName, wakeWord: initialWake, orbBubbleText: '', orbBubbleSide: '' ,
         rec: { state: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, seconds: 0 }, importing: false,
         custom: { ready: {}, recordings: [], active: 'default' },
         previewId: '', previewAudio: null,
@@ -285,6 +316,109 @@ window.__ModuleLoader__.load({
       if (el.sensRange) el.sensRange.value = String(S.sens);
       try { if (el.voiceSel) el.voiceSel.value = S.voice; } catch { /* ignore */ }
       try { if (el.volRange) el.volRange.value = String(S.volume); if (el.volVal) el.volVal.textContent = Math.round(S.volume * 100) + '%'; } catch { /* ignore */ }
+
+      // ================= 自定义称呼 / 唤醒词 / 本地闲聊 =================
+      function assistantName() { return String(S.name || DEFAULT_NAME).trim() || DEFAULT_NAME; }
+      function wakeWord() { return String(S.wakeWord || assistantName()).trim() || assistantName(); }
+      function wakeTokens() {
+        const w = normText(wakeWord());
+        if (!w) return [normText(DEFAULT_NAME)];
+        if (DEFAULT_WAKE_WORDS.includes(w)) return DEFAULT_WAKE_WORDS.slice();
+        return [w];
+      }
+      // 去掉句首的一个或多个唤醒词（及语气尾巴），之后的「停一下」「晚安」「打开微信」按普通指令解析。
+      function stripWakePrefix(raw) {
+        let s = String(raw || '');
+        const tokens = wakeTokens().slice().sort((a, b) => b.length - a.length).map(escapeRe);
+        if (!tokens.length) return s;
+        const re = new RegExp('^(?:(?:' + tokens.join('|') + ')(?:呀|啊|吗|呢|喂|嗯|哦|呐|啦)?)+');
+        for (let i = 0; i < 6; i++) { const next = s.replace(re, ''); if (next === s) break; s = next; }
+        return s;
+      }
+      const wakeLines = () => ['哎，我在呢！有什么事吩咐呀？', `来啦来啦，${assistantName()}报到！`, '嗯？叫我呀，说吧，要我做什么？', '在的在的，你说吧！'];
+      const sleepLines = () => ['好嘞，那我先歇着啦，有事再喊我～', `行，我先睡啦，需要我的时候叫一声“${wakeWord()}”就行。`];
+      function farewellFor(norm) {
+        const w = wakeWord();
+        if (/晚安|好梦|我睡|我要睡|先睡|去睡吧|睡觉去|睡个好觉/.test(norm)) return `晚安，主人～祝你做个好梦，需要我时再喊「${w}」。`;
+        if (/待机|休眠/.test(norm)) return `好的，${assistantName()}先进入待机啦～下次喊「${w}」我就会醒来。`;
+        if (/休息|歇会|歇一歇|歇着/.test(norm)) return `好的，${assistantName()}先休息啦～下次喊「${w}」我就会醒来。`;
+        if (/结束|退出|关闭|不聊了|今天|下次|再见|拜拜/.test(norm)) return `好的，本次交流结束啦～下次再喊「${w}」我就来。`;
+        return pick(sleepLines());
+      }
+      function isWakeFillerRest(rest) { return !rest || (rest.length <= 6 && /^(呀|啊|呢|吗|喂|嗯|哦|呐|啦|哈喽|嗨|在吗|在不在|在干嘛|在么|在嘛|起床了|醒醒|快出来|快醒醒|出来)+$/.test(rest)); }
+      function matchSmallTalk(norm) {
+        let t = String(norm || ''); if (!t) return '';
+        // 允许口语尾巴：你好呀 / 谢谢啦 / 在吗在吗（重复也去掉）
+        const baseT = t.replace(/(?:呀|啊|哦|嘛|呢|啦|哈|哟|牙|呐)+$/u, '');
+        if (baseT) t = baseT;
+        if (/^(你好|您好|哈喽|哈啰|嗨|嘿|hello|hi|hey|早上好|早安|上午好|中午好|下午好|晚上好|在吗|在不在|在么|在嘛|你醒了吗|醒了吗|你还在吗|还能听到吗|能听到吗|听得到吗)$/.test(t)) return 'greet';
+        if (/^(你好吗|您好吗|最近怎么样|最近好吗|你今天好吗|今天好吗|心情怎么样|你还好吗|过得好吗|今天开心吗)$/.test(t)) return 'how';
+        if (/^(谢谢|谢谢你|谢啦|多谢|感谢|感谢你|辛苦了|辛苦啦|麻烦你了|太谢谢你了|不客气|不用谢|别客气|thankyou|thanks)$/.test(t)) return 'thanks';
+        if (/^(我爱你|我喜欢你|好喜欢你|想你|我想你了|想你啦|最喜欢你了)$/.test(t)) return 'love';
+        if (/^(你真可爱|你好可爱|你好萌|你真萌|你太可爱了|你太萌了|好可爱呀你)$/.test(t)) return 'cute';
+        if (/^(你真棒|真棒|你好棒|太棒了|你真聪明|真聪明|你好聪明|干得好|干得漂亮|做得好|不错|厉害|你真厉害|你好厉害|真乖|好乖|你真好)$/.test(t)) return 'praise';
+        if (/^(你是谁|你叫什么|你叫什么名字|你的名字是什么|你叫啥|你是什么|介绍一下你自己)$/.test(t)) return 'who';
+        if (/^(你会什么|你能做什么|你会做什么|你能干什么|你有什么功能|你有什么本领|你能帮我做什么|你会干什么)$/.test(t)) return 'ability';
+        if (/^(我回来了|我回来啦|我来了|我来啦|回来了|回来啦)$/.test(t)) return 'imback';
+        // 含糊口误 / 语气词 / 简单应答：本地确认一下即可，不把「嗯…那个…好」交给 DSH，更不说“这就去办”。
+        if (/^(?:(?:嗯+|恩+|哦+|噢+|啊+|呃+|额+|唉+|诶+|哎+|好|好的|好哒|好滴|好嘞|好吧|行|行吧|行呀|可以|对|对呀|是|是的|知道了|明白了|明白|懂了|懂啦|收到|那个|这个|就是|然后|那|嘛|呢|吧|呀|啊|哦|ok|okay|oh|well|um+|uh+))+$/.test(t)) return 'ack';
+        return '';
+      }
+      function smallTalkReply(kind) {
+        const name = assistantName();
+        switch (kind) {
+          case 'greet': return '在的呢，主人～有什么想和我说的吗？';
+          case 'how': return '我很好呀，谢谢主人关心～主人今天过得怎么样？';
+          case 'thanks': return '不客气呀，能陪着主人我就很开心啦～';
+          case 'love': return '嘿嘿，我也最喜欢主人啦～';
+          case 'cute': return '谢谢主人夸奖～主人今天也很有精神呀。';
+          case 'praise': return '嘿嘿，谢谢主人夸奖，我会继续努力的～';
+          case 'who': return `我是${name}，主人的贴心语音小助手呀～`;
+          case 'ability': return '我可以陪主人聊聊天，也可以直接打开常用应用、指挥桌宠往左往右走；遇到复杂的事情，还能交给 DSH 帮主人办妥～';
+          case 'imback': return '欢迎回来，主人～我在呢。';
+          case 'ack': return '嗯嗯，主人～我在听呢。';
+          default: return '在的呢，主人～';
+        }
+      }
+      async function handleSmallTalk(kind, norm, rawText) {
+        S.awake = true; touchAwake('heard-voice');
+        addLog('user', String(rawText || norm || '').trim());
+        updateHeard('听到：' + String(rawText || norm || '').trim());
+        addLog('system', '本地闲聊直连（未创建任务、未调用大模型）');
+        await speak(smallTalkReply(kind));
+      }
+      function applyIdentityUI(saveInputs = false) {
+        const name = assistantName(), wake = wakeWord();
+        if (el.panelTitle) el.panelTitle.textContent = name + '语音助手';
+        if (el.panel) el.panel.setAttribute('aria-label', name + '语音助手');
+        if (el.orb) { el.orb.title = name + '语音助手（拖动移动 · 点击展开/收起）'; el.orb.setAttribute('aria-label', name + '语音助手，可拖动移动，点击展开或收起'); }
+        if (el.typeInput) el.typeInput.placeholder = '也可以打字：' + wake + '，打开浏览器…';
+        if (el.versionLine) el.versionLine.textContent = 'BigFish Voice v' + BIGFISH_VERSION + ' · ' + name + ' · 悬浮图标可拖动';
+        if (el.identityNote) el.identityNote.textContent = '当前称呼「' + name + '」· 唤醒词「' + wake + '」。唤醒后可以说「' + wake + '，您好」或「' + wake + '，晚安」；不认识或没醒时可以随时再喊「' + wake + '」。';
+        S.talkMood = null; // 称呼变了：强制下一帧刷新心情标签里的名字
+        if (saveInputs && el.assistantName && el.wakeInput) {
+          el.assistantName.value = name; el.wakeInput.value = wake;
+          el.wakeInput.dataset.linked = (wake === name) ? '1' : '0';
+        }
+        renderConvo();
+      }
+      function saveIdentitySettings() {
+        if (!el.assistantName || !el.wakeInput) return false;
+        const name = String(el.assistantName.value || '').trim().slice(0, 12);
+        let wake = String(el.wakeInput.value || '').trim().slice(0, 12);
+        if (!name) { showHint('助手名称不能为空，例如「大肥鱼」。', true); return false; }
+        if (!wake) wake = name;
+        if (!normText(wake)) { showHint('唤醒词至少要有一个字或字母，例如「大肥鱼」。', true); return false; }
+        if (name === assistantName() && wake === wakeWord()) { applyIdentityUI(true); showHint('称呼和唤醒词没有变化。', false, 2600); return true; }
+        const oldWakeNorm = normText(wakeWord()), newWakeNorm = normText(wake);
+        S.name = name; S.wakeWord = wake;
+        try { localStorage.setItem(KEYS.name, name); localStorage.setItem(KEYS.wake, wake); } catch { /* ignore */ }
+        el.assistantName.value = name; el.wakeInput.value = wake; el.wakeInput.dataset.linked = (wake === name) ? '1' : '0';
+        applyIdentityUI(false); renderLoopOnce();
+        const msg = oldWakeNorm === newWakeNorm ? '称呼已保存：之后她会自称「' + name + '」。' : '已保存称呼「' + name + '」，之后请喊「' + wake + '」唤醒；如果她正在说话会先保持原来的唤醒。';
+        addLog('system', msg); showHint(msg, false, 5200);
+        return true;
+      }
 
       // ================= 交流会话状态 =================
       // awake=true 表示“交流中”；每次真实交流都刷新同一个 30 秒空闲截止时间。
@@ -372,10 +506,53 @@ window.__ModuleLoader__.load({
         el.panel.style.transformOrigin = p.side === 'above' ? 'center bottom' : p.side === 'below' ? 'center top' : p.side === 'left' ? 'right center' : 'left center';
         return p;
       }
+      // 面板关闭时，交流文字围绕悬浮图标显示：自动选择空间最充足的边，并始终留在视口内。
+      const BUBBLE_GAP = 13, BUBBLE_MARGIN = 8;
+      function layoutOrbBubble() {
+        if (!el.orbBubble) return null;
+        const text = String(S.orbBubbleText || '').trim();
+        if (!text || S.panelOpen) return null;
+        const vp = viewportInfo(), orb = S.orbPos, bw = el.orbBubble.offsetWidth, bh = el.orbBubble.offsetHeight;
+        if (!bw || !bh) return null;
+        const cx = orb.x + ORB_SIZE / 2, cy = orb.y + ORB_SIZE / 2;
+        const edge = BUBBLE_MARGIN, maxX = Math.max(edge, vp.w - edge - bw), maxY = Math.max(edge, vp.h - edge - bh);
+        const clampX = (v) => Math.min(Math.max(v, edge), maxX), clampY = (v) => Math.min(Math.max(v, edge), maxY);
+        // 上、下优先跟图标水平居中对齐；左、右优先垂直居中对齐。
+        const options = [
+          { side: 'above', x: clampX(cx - bw / 2), y: orb.y - BUBBLE_GAP - bh },
+          { side: 'below', x: clampX(cx - bw / 2), y: orb.y + ORB_SIZE + BUBBLE_GAP },
+          { side: 'left', x: orb.x - BUBBLE_GAP - bw, y: clampY(cy - bh / 2) },
+          { side: 'right', x: orb.x + ORB_SIZE + BUBBLE_GAP, y: clampY(cy - bh / 2) },
+        ];
+        const overflow = (o) => Math.max(0, edge - o.x) * 2 + Math.max(0, o.x + bw - (vp.w - edge)) * 2 + Math.max(0, edge - o.y) + Math.max(0, o.y + bh - (vp.h - edge));
+        let best = options[0], bestOver = overflow(best);
+        for (const o of options) { const ov = overflow(o); if (ov < bestOver - 0.01) { best = o; bestOver = ov; } }
+        const x = Math.round(clampX(best.x)), y = Math.round(clampY(best.y));
+        el.orbBubble.dataset.side = best.side;
+        el.orbBubble.style.left = (x - orb.x) + 'px';
+        el.orbBubble.style.top = (y - orb.y) + 'px';
+        if (best.side === 'above' || best.side === 'below') {
+          const tx = Math.min(Math.max(cx - x, 22), bw - 22);
+          el.orbBubble.style.setProperty('--tail-x', tx.toFixed(1) + 'px');
+        } else {
+          const ty = Math.min(Math.max(cy - y, 22), bh - 22);
+          el.orbBubble.style.setProperty('--tail-y', ty.toFixed(1) + 'px');
+        }
+        S.orbBubbleSide = best.side;
+        return { side: best.side, x, y, w: bw, h: bh, overflow: bestOver };
+      }
+      function syncOrbBubbleVisibility() {
+        if (!el.orbBubble) return;
+        const show = !!S.orbBubbleText && !S.panelOpen;
+        el.orbBubble.classList.toggle('show', show);
+        el.orbBubble.setAttribute('aria-hidden', show ? 'false' : 'true');
+        if (show) layoutOrbBubble();
+      }
       function applyOrbPos(persist = false) {
         S.orbPos = clampOrbPos(S.orbPos.x, S.orbPos.y);
         if (el.wrap) { el.wrap.style.left = S.orbPos.x + 'px'; el.wrap.style.top = S.orbPos.y + 'px'; el.wrap.style.right = 'auto'; el.wrap.style.bottom = 'auto'; }
         if (S.panelOpen) layoutPanel();
+        else layoutOrbBubble();
         if (persist) saveOrbPos();
       }
       {
@@ -393,7 +570,7 @@ window.__ModuleLoader__.load({
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null });
+      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null, assistantName: assistantName(), wakeWord: wakeWord(), orbBubble: S.orbBubbleText || '', orbBubbleShown: !!(el.orbBubble && el.orbBubble.classList.contains('show')), orbBubbleSide: S.orbBubbleSide || '', orbBubbleRect: (() => { try { if (el.orbBubble && el.orbBubble.classList.contains('show')) { const r = el.orbBubble.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; } } catch { /* ignore */ } return null; })(), loggingMessages: S.logs.map((m) => ({ role: m.role, text: m.text })) });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -480,12 +657,14 @@ window.__ModuleLoader__.load({
         return (S.awake && S.enabled) ? 'live' : 'idle';
       }
       function setLiveBubble(text) {
-        if (!el.liveBubble) return;
-        el.liveBubble.textContent = text;
-        el.liveBubble.classList.toggle('show', !!text);
+        const shown = String(text || '').trim();
+        S.orbBubbleText = shown;
+        if (el.liveBubble) { el.liveBubble.textContent = text; el.liveBubble.classList.toggle('show', !!text); }
+        if (el.orbBubbleText) el.orbBubbleText.textContent = shown;
+        syncOrbBubbleVisibility();
       }
 
-      function renderLoop() {
+      function renderLoopOnce() {
         if (S.disposed) return;
         let cls = 's-' + S.phase;
         let label = (PHASE_META[S.phase] || PHASE_META.off).label;
@@ -493,6 +672,8 @@ window.__ModuleLoader__.load({
           if (S.capturing) { label = '正在听你说… · 交流中'; cls = 's-recognizing'; }
           else { label = '交流中 · 30 秒无交流自动待机'; cls = 's-standby'; }
         } else if (S.phase === 'standby' && S.capturing) { label = '正在听你说…'; cls = 's-recognizing'; }
+        else if (S.phase === 'standby' && S.enabled) { label = '待机 · 喊一声「' + wakeWord() + '」'; }
+        label = label.replace(/大肥鱼/g, assistantName());
         if (el.awakeTag && el.awakeTag.textContent !== '交流中') el.awakeTag.textContent = '交流中';
         if (el.statusText) el.statusText.textContent = label;
         if (el.dot) el.dot.className = 'dot ' + cls;
@@ -529,7 +710,7 @@ window.__ModuleLoader__.load({
               }
             }
             const info = MOOD_INFO[mood] || MOOD_INFO.idle;
-            if (el.moodText) el.moodText.textContent = info.label;
+            if (el.moodText) el.moodText.textContent = info.label.replace(/大肥鱼/g, assistantName());
             if (el.heroTag) el.heroTag.className = 'heroTag ' + info.cls;
           }
           let target = 0;
@@ -553,11 +734,15 @@ window.__ModuleLoader__.load({
           if (S.liveUntil && now > S.liveUntil) { S.liveUntil = 0; setLiveBubble(''); }
         }
         if (S.awake && S.enabled && !S.busy && !S.speaking && !S.recognizing && !S.petBusy && Date.now() >= S.awakeUntil) {
-          // 只有连续 30 秒没有新交流才自动待机；下一次喊「大肥鱼」会开启新的交流会话。
+          // 只有连续 30 秒没有新交流才自动待机；下一次喊唤醒词会开启新的交流会话。
           enterStandby('idle-timeout');
           setPhase('standby');
-          updateHeard('30 秒没有新交流，我先回待机啦～再喊一声「大肥鱼」就继续聊。');
+          updateHeard('30 秒没有新交流，我先回待机啦～再喊一声「' + wakeWord() + '」就继续聊。');
         }
+      }
+      function renderLoop() {
+        if (S.disposed) return;
+        renderLoopOnce();
         S.raf = requestAnimationFrame(renderLoop);
       }
 
@@ -570,7 +755,7 @@ window.__ModuleLoader__.load({
         for (const m of S.logs.slice(-16)) {
           const d = document.createElement('div'); d.className = 'msg ' + m.role;
           const who = document.createElement('span'); who.className = 'who';
-          who.textContent = m.role === 'user' ? '你' : (m.role === 'assistant' ? '🐳 大肥鱼' : '系统');
+          who.textContent = m.role === 'user' ? '你' : (m.role === 'assistant' ? ('🐳 ' + assistantName()) : '系统');
           const p = document.createElement('span'); p.textContent = m.text;
           d.appendChild(who); d.appendChild(p); el.convo.appendChild(d);
         }
@@ -955,22 +1140,26 @@ window.__ModuleLoader__.load({
       }
       function findWake(norm) {
         let best = null;
-        for (const w of WAKE_WORDS) {
+        for (const w of wakeTokens()) {
           const idx = norm.indexOf(w);
           if (idx < 0) continue;
-          if (!best || idx < best.idx || (idx === best.idx && w.length > best.word.length)) best = { idx, word: w, rest: norm.slice(idx + w.length) };
+          if (!best || idx < best.idx || (idx === best.idx && w.length > best.word.length)) best = { idx, word: w, rest: norm.slice(idx + w.length), pre: norm.slice(0, idx) };
         }
         return best;
       }
       function isStopNorm(norm) {
-        if (STOP_WORDS.has(norm)) return true;
-        return /^(好了)?你可以?(先)?(休息|睡觉|退下)(啦|吧|了)?$/.test(norm) || /^先休息(吧|啦)?$/.test(norm) || /^(关闭|停止|关掉)(语音|监听|助手)(吧|啦)?$/.test(norm);
+        const s = stripWakePrefix(norm);
+        if (!s) return false;
+        if (STOP_WORDS.has(s)) return true;
+        if (/^(好了)?你可以?(先)?(休息|睡觉|退下)(啦|吧|了)?$/.test(s) || /^先休息(吧|啦)?$/.test(s) || /^(关闭|停止|关掉)(语音|监听|助手)(吧|啦)?$/.test(s)) return true;
+        if (/^(?:嗯|好啦|好的|行了|那就)?(?:你)?(?:先)?(?:去)?(?:晚安|待机|休眠|睡觉|休息|睡吧|退下)(?:吧|啦|了|喽|咯)?(?:呀|哦)?$/.test(s)) return true;
+        return false;
       }
       function isCancelNorm(norm) {
         const raw = String(norm || '');
         const variants = [raw];
         // 也接受带唤醒词的说法，例如“大肥鱼，停一下”“大肥鱼结束任务”。
-        const prefixed = raw.replace(/^(?:(?:大肥鱼|大肥魚|大飞鱼|大肥渔|大肥漁|肥鱼|肥魚)(?:呀|啊|吗|呢|喂|嗯|哦|呐|啦|呀)?)+/, '');
+        const prefixed = stripWakePrefix(raw);
         if (prefixed && prefixed !== raw) variants.push(prefixed);
         for (const s of variants) {
           if (!s) continue;
@@ -984,7 +1173,7 @@ window.__ModuleLoader__.load({
 
       function isCancelConfirmNorm(norm) {
         let raw = String(norm || '');
-        raw = raw.replace(/^(?:(?:大肥鱼|大肥魚|大飞鱼|大肥渔|大肥漁|肥鱼|肥魚)(?:呀|啊|吗|呢|喂|嗯|哦|呐|啦|呀)?)+/, '');
+        raw = stripWakePrefix(raw);
         if (!raw) return false;
         if (/^(?:是的|是|对|对的|没错|好|好的|可以|行|嗯|嗯嗯|确认|确定)(?:呀|啊|吧|啦)?$/.test(raw)) return true;
         return /^(?:我)?(?:确认|确定|是的|是|对|没错|好|好的|可以)(?:要|确认|确定)?(?:停止|结束|终止|取消|中止)(?:掉)?(?:当前|这个|现在|正在运行的|大肥鱼|语音)?(?:任务|指令|操作|语音任务|助手)?(?:吧|啊|啦|呀|了)?$/.test(raw)
@@ -993,7 +1182,7 @@ window.__ModuleLoader__.load({
       }
       function isDismissCancelNorm(norm) {
         let raw = String(norm || '');
-        raw = raw.replace(/^(?:(?:大肥鱼|大肥魚|大飞鱼|大肥渔|大肥漁|肥鱼|肥魚)(?:呀|啊|吗|呢|喂|嗯|哦|呐|啦|呀)?)+/, '');
+        raw = stripWakePrefix(raw);
         if (!raw) return false;
         return /^(?:继续|继续吧|继续执行|继续任务|继续做|接着来|接着做|接着干|接着弄|别停|别停吧|不要停|不停了|别结束|不要结束|不结束了|不用停|不用结束|不取消了|取消停止|取消结束|取消刚才的停止|算了|不用了|不要了|没有要停|不是|不|没有|没事了)(?:呀|啊|吧|啦|哦|哈)?$/.test(raw);
       }
@@ -1057,7 +1246,7 @@ window.__ModuleLoader__.load({
           const oldHost = !err && r && !r.code && /HTTP 404|not found/i.test(String(r.message || ''));
           if (err || oldHost || (!err && r && r.code === 'unknown-app')) {
             // 旧版 Host 还没提供快速接口 / 临时网络问题时，自动回落到完整助手，功能仍然可用。
-            addLog('system', '快速直连暂不可用，已自动交给大肥鱼助手处理。');
+            addLog('system', '快速直连暂不可用，已自动交给' + assistantName() + '助手处理。');
             setPhase('thinking');
             await handleCommand(rawText); return;
           }
@@ -1241,7 +1430,7 @@ window.__ModuleLoader__.load({
             if (S.petLockId) await releasePetLock(S.petLockId);
             const r = await postJSON(`${PET}/${intent.type}?pet=${encodeURIComponent(PET_ID)}`, {});
             if (!r || !r.ok) { addLog('system', '桌宠：' + petFailText(r)); await speak('哎呀，' + petFailText(r), { bubble: false }); return; }
-            if (intent.type === 'sleep') await speak('好，桌宠已经乖乖去睡觉啦。想叫醒她，就说「大肥鱼，让桌宠起床」。', { bubble: false });
+            if (intent.type === 'sleep') await speak('好，桌宠已经乖乖去睡觉啦。想叫醒她，就说「' + wakeWord() + '，让桌宠起床」。', { bubble: false });
             else await speak(r.changed ? '好，已经把桌宠叫起来啦。' : '桌宠早就醒着呢，精神得很。', { bubble: false });
             return;
           }
@@ -1385,7 +1574,7 @@ window.__ModuleLoader__.load({
               if (!needsAnnounced) {
                 needsAnnounced = true;
                 const kind = (job.pendingInput || []).join(',');
-                await speak('这一步需要你确认一下，麻烦点开 DSH 窗口里「大肥鱼语音助手」这个会话，点一下允许或者回答我哦。' + (kind.includes('question') ? '它好像有个问题要问你。' : ''));
+                await speak('这一步需要你确认一下，麻烦点开 DSH 窗口里「' + assistantName() + '语音助手」这个会话，点一下允许或者回答我哦。' + (kind.includes('question') ? '它好像有个问题要问你。' : ''));
                 if (S.jobId !== jobId) return;
               }
             } else if (job.status === 'done') {
@@ -1467,34 +1656,51 @@ window.__ModuleLoader__.load({
         }
         if (opts.fromVoice) { S.recognizing = false; }
         if (S.speaking || S.recognizing) return;
+        // 自然结束交流：晚安、睡觉、待机、休眠、结束对话……先回到待机，再温柔道别；下次喊唤醒词重新进入交流。
         if (S.awake && isStopNorm(norm)) {
+          const phrase = stripWakePrefix(norm) || norm;
           enterStandby('sleep-word'); updateHeard('听到：' + text);
-          await speak(pick(SLEEP_LINES)); return;
+          await speak(farewellFor(phrase)); return;
         }
         const hit = findWake(norm);
         if (hit) {
           S.wakeFresh = true;
-          if (isGreetingRest(hit.rest)) {
-            S.awake = true; touchAwake('activity');
+          const rest = hit.rest || '';
+          // “大肥鱼，您好 / 谢谢 / 你真棒”：有唤醒词但没有任务，直接本地自然应答，不走 DSH，也不说“我这就去办”。
+          const greetKind = rest ? matchSmallTalk(rest) : (hit.pre ? matchSmallTalk(hit.pre) : '');
+          if (greetKind) { await handleSmallTalk(greetKind, rest || hit.pre, String(text).trim()); return; }
+          if (isWakeFillerRest(rest)) {
+            S.awake = true; touchAwake('wake');
             updateHeard('听到：' + text);
-            await speak(pick(WAKE_LINES)); return;
+            await speak(pick(wakeLines())); return;
           }
-          const quickApp = matchQuickApp(hit.rest);
+          const quickApp = matchQuickApp(rest);
           S.awake = true; touchAwake('activity');
-          if (quickApp) { await handleQuickApp(quickApp, hit.rest); return; }
-          const petIntent = matchPetIntent(hit.rest);
-          if (petIntent) { updateHeard('听到：' + hit.rest); await handlePetIntent(petIntent, hit.rest); return; }
-          if (isStopNorm(hit.rest)) { enterStandby('sleep-word'); updateHeard('听到：' + text); await speak(pick(SLEEP_LINES)); return; }
-          updateHeard('听到：' + hit.rest);
-          await handleCommand(hit.rest); return;
+          if (quickApp) { await handleQuickApp(quickApp, rest); return; }
+          const petIntent = matchPetIntent(rest);
+          if (petIntent) { updateHeard('听到：' + rest); await handlePetIntent(petIntent, rest); return; }
+          if (isStopNorm(rest)) {
+            const phrase = stripWakePrefix(rest) || rest;
+            enterStandby('sleep-word'); updateHeard('听到：' + text);
+            await speak(farewellFor(phrase)); return;
+          }
+          updateHeard('听到：' + text);
+          await handleCommand(rest); return;
         }
         if (!S.awake) return;
+        // 交流中（无需再说唤醒词）也先判断是不是纯闲聊，本地直答。
+        const smallTalk = matchSmallTalk(norm);
+        if (smallTalk) { await handleSmallTalk(smallTalk, norm, String(text).trim()); return; }
         const quickApp = matchQuickApp(norm);
         if (quickApp) { await handleQuickApp(quickApp, String(text).trim()); return; }
         const petIntent = matchPetIntent(norm);
         if (petIntent) { S.awake = true; touchAwake('activity'); await handlePetIntent(petIntent, String(text).trim()); return; }
-        if (isStopNorm(norm)) { enterStandby('sleep-word'); await speak(pick(SLEEP_LINES)); return; }
-        if (isCancelNorm(norm)) { enterStandby('sleep-word'); await speak('好～那我先休息了，需要我再喊「大肥鱼」。'); return; }
+        if (isStopNorm(norm)) {
+          const phrase = stripWakePrefix(norm) || norm;
+          enterStandby('sleep-word'); updateHeard('听到：' + text);
+          await speak(farewellFor(phrase)); return;
+        }
+        if (isCancelNorm(norm)) { enterStandby('sleep-word'); await speak('好～那我先休息了，需要我再喊「' + wakeWord() + '」。'); return; }
         updateHeard('听到：' + text);
         await handleCommand(String(text).trim());
       }
@@ -1612,7 +1818,7 @@ window.__ModuleLoader__.load({
           await startMic();
           S.enabled = true; S.awake = false; S.awakeUntil = 0; S.lastActivityAt = 0; S.lastActivityKind = 'enabled';
           try { localStorage.setItem(KEYS.enabled, '1'); } catch { /* ignore */ }
-          updateHeard('在听啦～喊一声「大肥鱼」，有事直接吩咐我就行。');
+          updateHeard('在听啦～喊一声「' + wakeWord() + '」，有事直接吩咐我就行。');
           setPhase('standby');
         } catch (e) {
           S.enabled = false; stopMic();
@@ -1688,15 +1894,23 @@ window.__ModuleLoader__.load({
       el.orb.addEventListener('dragstart', (ev) => ev.preventDefault());
       el.orb.addEventListener('click', (ev) => {
         if (Date.now() - orbDragHandledAt < 350) { ev.preventDefault(); return; }   // 刚刚是在拖动，不切换面板
-        if (S.panelOpen) { S.panelOpen = false; el.panel.classList.remove('open'); return; }
+        if (S.panelOpen) {
+          S.panelOpen = false; el.panel.classList.remove('open');
+          if (S.liveUntil && performance.now() > S.liveUntil) { S.liveUntil = 0; setLiveBubble(''); } else syncOrbBubbleVisibility();
+          return;
+        }
         // 只有真实点击悬浮图标才会打开；图标原地不动，面板按四周空间自动选上/下/左/右，不写回也不挪动图标坐标。
         S.panelOpen = true;
+        syncOrbBubbleVisibility();
         applyOrbPos();
         layoutPanel();
         el.panel.classList.add('open');
         ensureLipEngine();
       });
-      el.minBtn.addEventListener('click', () => { S.panelOpen = false; el.panel.classList.remove('open'); });
+      el.minBtn.addEventListener('click', () => {
+        S.panelOpen = false; el.panel.classList.remove('open');
+        if (S.liveUntil && performance.now() > S.liveUntil) { S.liveUntil = 0; setLiveBubble(''); } else syncOrbBubbleVisibility();
+      });
       el.toggleBtn.addEventListener('click', async () => { if (!S.enabled) { ensureLipEngine(); } if (S.enabled) { disableVoice(); } else { el.toggleBtn.disabled = true; try { await enableVoice(true); } finally { el.toggleBtn.disabled = false; } } });
       el.typeForm.addEventListener('submit', (ev) => { ev.preventDefault(); const v = (el.typeInput.value || '').trim(); if (!v) return; el.typeInput.value = ''; updateHeard('输入：' + v); ensureLipEngine(); routeUtterance(v, { typed: true }).catch((e) => addLog('system', shortErr(e))); });
       el.voiceSel.addEventListener('change', () => { S.voice = el.voiceSel.value || TTS_FALLBACK; try { localStorage.setItem(KEYS.voice, S.voice); } catch { /* ignore */ } if (S.voice.startsWith('custom:')) showHint('已选择本机克隆音色：首次播报要先在本机合成，可能要等几秒。', false, 4200); });
@@ -1722,6 +1936,13 @@ window.__ModuleLoader__.load({
       }
       if (el.saveWorkspaceBtn) el.saveWorkspaceBtn.addEventListener('click', () => { saveWorkspaceSettings().catch(() => {}); });
       if (el.workspaceName) el.workspaceName.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveWorkspaceSettings().catch(() => {}); } });
+      // 称呼与唤醒词：保存在本机浏览器；名称改动时，若唤醒词与名称原本相同则自动跟随，可单独改写唤醒词。
+      if (el.assistantName) el.assistantName.addEventListener('input', () => { if (el.wakeInput && el.wakeInput.dataset.linked === '1') el.wakeInput.value = el.assistantName.value; });
+      if (el.wakeInput) el.wakeInput.addEventListener('input', () => { el.wakeInput.dataset.linked = (String(el.wakeInput.value).trim() === String(el.assistantName && el.assistantName.value || '').trim()) ? '1' : '0'; });
+      for (const input of [el.assistantName, el.wakeInput]) { if (input) input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); saveIdentitySettings(); } }); }
+      if (el.saveIdentityBtn) el.saveIdentityBtn.addEventListener('click', () => { saveIdentitySettings(); });
+      applyIdentityUI(true);
+      updateHeard('点下面的按钮开启语音，然后喊一声「' + wakeWord() + '」。');
       loadWorkspaceSettings();
       const onKeyDown = (ev) => { if (ev.key === 'Escape' && S.speaking) { if (stopSpeaking()) showHint('已打断播报；后台任务不受影响。', false, 2200); } };
       document.addEventListener('keydown', onKeyDown, true);
