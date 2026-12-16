@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'self'"><style>
+html,body{margin:0;width:76px;height:76px;background:transparent;overflow:hidden;user-select:none;-webkit-user-select:none}
+#orb{position:fixed;left:2px;top:2px;width:68px;height:68px;border-radius:50%;border:2.5px solid #fff;cursor:grab;box-sizing:content-box;background:radial-gradient(circle at 50% 26%,#fff 0%,#e3eefe 36%,#bfd3ff 68%,#9bbdff 100%);box-shadow:0 8px 20px rgba(61,86,230,.45),0 0 0 1px rgba(76,107,254,.22),inset 0 2px 3px rgba(255,255,255,.85);overflow:visible;transition:transform .14s ease,box-shadow .2s ease}
+#orb:hover{transform:scale(1.05)}
+#orb.dragging{cursor:grabbing;transform:scale(1.06);transition:none;box-shadow:0 12px 26px rgba(48,70,200,.5),0 0 0 4px rgba(124,163,255,.3)}
+.art{position:absolute;inset:0;border-radius:50%;overflow:hidden;pointer-events:none;background:radial-gradient(circle at 50% 28%,#fff 0%,#d9ecff 46%,#a9c9ff 100%)}
+.art svg{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.dot{position:absolute;right:1px;bottom:3px;width:13px;height:13px;border-radius:50%;background:#9ca3af;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.2);pointer-events:none;transition:background .2s}
+.orb.speaking .dot,.orb.listening .dot{background:#22c55e}.orb.thinking .dot{background:#f59e0b}.orb.live .dot{background:#22c55e}.orb.error .dot{background:#ef4444}
+.ring{position:absolute;inset:-6px;border-radius:50%;border:2.5px solid transparent;pointer-events:none;opacity:0}
+.orb.speaking .ring{border-color:rgba(236,72,153,.42);animation:pulse 1.1s ease-out infinite}.orb.listening .ring{border-color:rgba(34,197,94,.45);animation:pulse 1.2s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.9);opacity:.9}100%{transform:scale(1.16);opacity:0}}
+</style></head><body><div id="orb" class="orb s-off" title="大肥鱼 · 按住拖动，单击打开面板"><div class="art" id="art"></div><div class="ring"></div><div class="dot"></div></div><script src="orb-renderer.js"></script></body></html>

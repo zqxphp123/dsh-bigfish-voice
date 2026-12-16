@@ -492,6 +492,8 @@ export function apply(ctx, config = {}) {
         const status = r.code === 'unknown-app' || r.code === 'not-installed' ? 404 : r.code === 'unsupported' ? 400 : 502;
         return sendJson(res, status, r);
       }
+      if (method === 'GET' && sub === '/desktop/info') return sendJson(res, 200, await desktopInfoForClient());
+      if (method === 'POST' && sub === '/desktop/stop') { stopDesktopHelper(); return sendJson(res, 200, { ok: true, stopped: true }); }
       if (method === 'GET' && sub === '/ping') {
         const cur = state.currentJobId ? jobs.get(state.currentJobId) : null;
         return sendJson(res, 200, { ok: true, name, version, busy: !!(cur && (cur.status === 'working' || cur.status === 'needs-input')), sessionTitle: cfg.sessionTitle });
@@ -589,11 +591,82 @@ export function apply(ctx, config = {}) {
     }
   }
 
+  // ---------- 独立桌面悬浮图标：复用 dsh-pet 同款 Electron 二进制，在本插件自己的数据目录运行 ----------
+  const desktopDisabled = process.env.BIGFISH_VOICE_DESKTOP === '0' || config.desktopOrb === false;
+  const desktopDataDir = path.join(cfg.stateDir, 'desktop');
+  let desktopChild = null, desktopInfo = null, desktopStarting = null;
+  function findElectronBinary() {
+    const exe = process.platform === 'win32' ? 'electron.exe' : process.platform === 'darwin' ? 'Electron' : 'electron';
+    const candidates = [
+      process.env.BIGFISH_VOICE_ELECTRON, process.env.DSH_PET_ELECTRON_PATH,
+      process.platform === 'darwin' ? path.join(os.homedir(), '.dsh', 'electron', 'Electron.app', 'Contents', 'MacOS', 'Electron') : '',
+      process.platform === 'darwin' ? '/Applications/Electron.app/Contents/MacOS/Electron' : '',
+      process.platform === 'win32' ? path.join(os.homedir(), '.dsh', 'electron', 'electron.exe') : '',
+      process.platform === 'linux' ? path.join(os.homedir(), '.dsh', 'electron', 'electron') : '',
+      path.join(os.homedir(), '.dsh', 'electron', exe),
+    ].filter(Boolean);
+    for (const c of candidates) { try { if (fs.existsSync(c)) return c; } catch { /* next */ } }
+    return null;
+  }
+  function desktopLog(line) { try { fs.mkdirSync(desktopDataDir, { recursive: true }); fs.appendFileSync(path.join(desktopDataDir, 'desktop.log'), `[${new Date().toISOString()}] ${line}\n`); } catch { /* ignore */ } }
+  function stopDesktopHelper() {
+    const child = desktopChild;
+    desktopChild = null; desktopInfo = null;
+    if (child && child.exitCode === null) { try { child.kill('SIGTERM'); } catch { /* ignore */ } const t = setTimeout(() => { try { if (child.exitCode === null) child.kill('SIGKILL'); } catch { /* ignore */ } }, 1800); try { t.unref(); } catch { /* ignore */ } }
+  }
+  async function ensureDesktopHelper() {
+    if (desktopDisabled) return null;
+    if (desktopChild && desktopChild.exitCode === null && desktopInfo) return desktopInfo;
+    if (desktopStarting) return desktopStarting;
+    desktopStarting = (async () => {
+      const electron = findElectronBinary();
+      const mainScript = path.join(HERE, 'desktop', 'main.cjs');
+      if (!electron || !fs.existsSync(mainScript)) { desktopLog('desktop helper unavailable: electron=' + String(electron) + ' main=' + fs.existsSync(mainScript)); return null; }
+      try { fs.mkdirSync(desktopDataDir, { recursive: true }); } catch { /* ignore */ }
+      const env = { ...process.env };
+      delete env.ELECTRON_RUN_AS_NODE; delete env.NODE_OPTIONS;
+      env.BIGFISH_DESKTOP_DATA_DIR = desktopDataDir; env.BIGFISH_DESKTOP_VERSION = version; env.BIGFISH_HOST_PID = String(process.pid);
+      let child;
+      try { child = spawn(electron, [mainScript], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: false }); }
+      catch (e) { desktopLog('spawn failed: ' + String(e && e.message || e)); return null; }
+      desktopChild = child; desktopInfo = null;
+      let settled = false;
+      const ready = await new Promise((resolve) => {
+        const finish = (v) => { if (!settled) { settled = true; clearTimeout(to); resolve(v); } };
+        const to = setTimeout(() => { desktopLog('desktop helper start timeout'); finish(null); }, 15000); try { to.unref(); } catch { /* ignore */ }
+        let outBuf = '';
+        child.stdout.on('data', (chunk) => {
+          outBuf += chunk.toString('utf8'); let idx;
+          while ((idx = outBuf.indexOf('\n')) >= 0) { const line = outBuf.slice(0, idx).trim(); outBuf = outBuf.slice(idx + 1); if (!line) continue;
+            if (line.startsWith('BIGFISH_DESKTOP_READY ')) { try { const info = JSON.parse(line.slice('BIGFISH_DESKTOP_READY '.length)); if (info && info.port && info.token) finish({ ...info, url: 'http://127.0.0.1:' + info.port + '/', token: info.token }); } catch (e) { desktopLog('bad ready line: ' + String(e && e.message || e)); } }
+            else desktopLog('out: ' + line.slice(0, 400));
+          }
+        });
+        child.stderr.on('data', (chunk) => { const text = chunk.toString('utf8').trim(); if (text) desktopLog('err: ' + text.slice(-1200)); });
+        child.once('error', (e) => { desktopLog('child error: ' + String(e && e.message || e)); finish(null); });
+        child.once('exit', (code, signal) => { desktopLog('child exit code=' + code + ' signal=' + signal); if (desktopChild === child) { desktopChild = null; desktopInfo = null; } finish(null); });
+      });
+      desktopStarting = null;
+      if (ready) { desktopInfo = ready; desktopLog('desktop helper ready pid=' + ready.pid + ' port=' + ready.port + ' version=' + ready.version); return ready; }
+      try { if (child.exitCode === null) child.kill('SIGTERM'); } catch { /* ignore */ }
+      if (desktopChild === child) { desktopChild = null; desktopInfo = null; }
+      return null;
+    })().catch((e) => { desktopStarting = null; desktopLog('ensureDesktop failed: ' + String(e && e.message || e)); return null; });
+    return desktopStarting;
+  }
+  async function desktopInfoForClient() {
+    if (desktopDisabled) return { ok: true, active: false, reason: 'disabled' };
+    const info = await ensureDesktopHelper();
+    if (!info) return { ok: true, active: false, reason: 'unavailable' };
+    return { ok: true, active: true, url: info.url, token: info.token, pid: info.pid, version: info.version, standalone: true };
+  }
+
   ctx.effect(() => {
     const unregister = ctx.webServer.register({ kind: 'prefix', path: ROUTE_PREFIX, handler: handle });
     log('host plugin started; route registered', ROUTE_PREFIX);
     return () => {
       disposed = true;
+      try { stopDesktopHelper(); } catch { /* ignore */ }
       try { unregister(); } catch { /* ignore */ }
       for (const job of jobs.values()) {
         if (job.status === 'working' || job.status === 'needs-input') {

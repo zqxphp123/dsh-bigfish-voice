@@ -1348,7 +1348,8 @@ window.__ModuleLoader__.load({
       }
 
       // ---------- 本地桌宠控制（不经过大模型，毫秒级响应；走 dsh-pet 官方 HTTP 接口） ----------
-      const PET_TARGET_RE = '^(?:帮我|麻烦|请|快)?(?:让|叫|请|帮我叫|帮我让|对)?(?:你的)?(?:桌宠|小女仆|蓝毛小女仆|桌面宠物|宠物|dshpet)(.*)$';
+      // “控制/操作/操控桌宠…”与“让我的桌宠/小女仆/捉虫(语音误识别)…”都走本地直连，交给 DSH 只会让大模型反复申请电脑权限。
+      const PET_TARGET_RE = '^(?:(?:帮我|麻烦|请|快|你|现在|立刻|马上|赶紧|给我|能不能|可以|我想|我要|把|将|对|给|去|来|控制|操作|操控|指挥|命令|驱动|让|叫|使|帮我让|帮我叫))*[，,\\s]*(?:把我的|将我的|把|我的|你的|这个|那个|这只|那只|小)?(?:桌宠|小桌宠|桌面宠物|桌宠宠物|小女仆|蓝毛小女仆|女仆|宠物|dsh-?pet|捉虫|桌虫)(.*)$';
       const PET_ANIMS = [
         { re: /(?:跳舞|跳个舞|跳支舞|跳段舞|跳一段舞|来支舞|来段舞|摇摆舞|宅舞|女仆舞)/, names: ['轻快摇摆舞', '优雅女仆舞', '可爱宅舞'], reply: '好嘞，让桌宠给你跳一支舞～' },
         { re: /(?:魔方)/, names: ['原地专心玩魔方'], reply: '好嘞，桌宠这就去玩魔方啦。' },
@@ -1403,10 +1404,10 @@ window.__ModuleLoader__.load({
         { re: /(?:开心|高兴|开心跃动)/, names: ['点击回应-开心跃动'], reply: '好呀，桌宠开心地蹦起来啦～' },
       ];
       function matchPetIntent(norm) {
-        const m = String(norm || '').match(new RegExp(PET_TARGET_RE));
+        const m = String(norm || '').replace(/[。.!！?？~～\s]+$/g, '').match(new RegExp(PET_TARGET_RE));
         if (!m) return null;
-        let rest = m[1].replace(/^(?:去|来|快|赶快|赶紧|乖乖|给我|帮我|再|现在就|先)+/, '').replace(/(?:吧|啦|呀|哦|嘛|呗|咯|喽|好不好|好吗|看看)+$/, '');
-        if (!rest) return null;
+        let rest = m[1].replace(/^(?:去|来|快|赶快|赶紧|乖乖|给我|帮我|再|现在就|先|一下|一下子|去帮我)+/, '').replace(/(?:吧|啦|呀|哦|嘛|呗|咯|喽|好不好|好吗|看看)+$/, '');
+        if (!rest) return { type: 'help', reply: '你想让桌宠做什么呀？可以直接说：桌宠跳个舞、挥挥手、往右跑，或者去睡觉。' };
         if (/^(?:去)?(?:睡觉|睡吧|睡一觉|晚安|休眠|休息)/.test(rest) || rest === '睡') return { type: 'sleep' };
         if (/^(?:起床|醒来|醒醒|起来|别睡了|叫醒|快起床|快起来)/.test(rest)) return { type: 'wake' };
         // 方向移动：走 dsh-pet 的 line 位置指令（真的改变坐标），不是原地跑圈的动画。
@@ -1511,6 +1512,10 @@ window.__ModuleLoader__.load({
 
       async function handlePetIntent(intent, text) {
         S.lastChatKind = ''; S.lastChatText = '';
+        if (intent && intent.type === 'help') {
+          S.awake = true; touchAwake('activity'); addLog('user', text); updateHeard('听到：' + text); addLog('system', '本地快捷直连（未调用大模型）：等待桌宠动作指令。');
+          await speak(intent.reply, { bubble: true }); return;
+        }
         if (intent && intent.type === 'move') { await handlePetMove(intent, text); return; }
         if (S.petBusy) { updateHeard('听到：' + text + '（桌宠还在表演，等一小下）'); return; }
         S.petBusy = true; S.awake = true; touchAwake('activity');
@@ -1998,6 +2003,46 @@ window.__ModuleLoader__.load({
         el.panel.classList.add('open');
         ensureLipEngine();
       });
+      // ---------- 独立桌面悬浮图标同步：页面同一时间只向本机 Electron helper 推送一份轻量快照 ----------
+      const desktopSync = { info: null, lastSeq: null, busy: false, lastTry: -1e9, timer: null, hidden: false };
+      function desktopSnapshot() {
+        let mood = 'sleep'; try { mood = moodNow(); } catch { /* ignore */ }
+        let bubble = ''; if (!S.panelOpen) bubble = String(S.orbBubbleText || '').trim();
+        return { phase: S.phase || 'off', awake: !!S.awake, enabled: !!S.enabled, speaking: !!S.speaking, recognizing: !!S.recognizing, busy: !!S.busy, talk: Number(S.talk || 0), mood, panelOpen: !!S.panelOpen, bubble, name: assistantName(), version: BIGFISH_VERSION };
+      }
+      async function desktopTick() {
+        if (S.disposed || desktopSync.busy) return;
+        const now = performance.now();
+        if (!desktopSync.info) {
+          if (now - desktopSync.lastTry < 7000) return;
+          desktopSync.lastTry = now; desktopSync.busy = true;
+          try {
+            const r = await fetch(`${API}/desktop/info`, { credentials: 'same-origin', cache: 'no-store' });
+            const d = await r.json();
+            if (d && d.ok && d.active && d.url && d.token) { desktopSync.info = { url: d.url, token: d.token }; desktopSync.lastSeq = null; desktopSync.hidden = false; }
+          } catch { /* 老版 Host 没有路由时安静重试 */ }
+          finally { desktopSync.busy = false; }
+          return;
+        }
+        desktopSync.busy = true;
+        try {
+          const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const to = setTimeout(() => { try { if (ctl) ctl.abort(); } catch { /* ignore */ } }, 900);
+          let r;
+          try { r = await fetch(`${desktopSync.info.url}state`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + desktopSync.info.token }, body: JSON.stringify(desktopSnapshot()), signal: ctl ? ctl.signal : undefined }); } finally { clearTimeout(to); }
+          if (!r.ok) throw new Error('desktop http ' + r.status);
+          const d = await r.json();
+          if (typeof d.clickSeq === 'number') {
+            if (desktopSync.lastSeq === null) desktopSync.lastSeq = d.clickSeq;
+            else if (d.clickSeq > desktopSync.lastSeq) { desktopSync.lastSeq = d.clickSeq; try { window.focus(); } catch { /* ignore */ } el.orb.click(); }
+            else desktopSync.lastSeq = d.clickSeq;
+          }
+        } catch { desktopSync.info = null; desktopSync.lastTry = performance.now(); }
+        finally { desktopSync.busy = false; }
+      }
+      desktopSync.timer = setInterval(desktopTick, 55);
+      desktopTick();
+
       el.minBtn.addEventListener('click', () => {
         S.panelOpen = false; el.panel.classList.remove('open');
         if (S.liveUntil && performance.now() > S.liveUntil) { S.liveUntil = 0; setLiveBubble(''); } else syncOrbBubbleVisibility();
@@ -2053,6 +2098,7 @@ window.__ModuleLoader__.load({
         try { if (typeof el.hostCleanupDrag === 'function') el.hostCleanupDrag(); } catch { /* ignore */ }
         try { if (typeof el.hostCleanupOrbEvents === 'function') el.hostCleanupOrbEvents(); } catch { /* ignore */ }
         if (autoTimer) clearTimeout(autoTimer);
+        try { if (desktopSync.timer) clearInterval(desktopSync.timer); desktopSync.timer = null; if (desktopSync.info) fetch(`${desktopSync.info.url}hide`, { method: 'POST', headers: { 'Authorization': 'Bearer ' + desktopSync.info.token }, keepalive: true }).catch(() => {}); } catch { /* ignore */ }
         if (S.hintTimer) clearTimeout(S.hintTimer);
         clearCancelConfirm();
         try { document.removeEventListener('keydown', onKeyDown, true); } catch { /* ignore */ }

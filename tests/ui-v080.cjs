@@ -89,7 +89,7 @@ function beepWav(seconds = 0.22, rate = 24000) {
     async function bootAfterReload(){ await page.waitForSelector('#bigfish-voice-root',{state:'attached',timeout:25000}); await page.waitForTimeout(1300); await page.evaluate(() => { const b=document.querySelector('.dsvs-boot'); if(b&&b.offsetParent!==null) b.click(); }); await page.waitForTimeout(700); }
 
     const s0 = await snap();
-    check('v080.version', s0.version === '0.8.0', s0.version);
+    check('v080.version', s0.version === '0.9.0', s0.version);
     let u=await dom(); check('v080.defaults',u.name==='大肥鱼' && u.wake==='大肥鱼' && u.linked==='1' && u.title==='大肥鱼语音助手' && u.note.includes('大肥鱼') && u.bubbleShow===false,{name:u.name,wake:u.wake,title:u.title});
     // 开麦并等就绪
     await clickId('toggleBtn');

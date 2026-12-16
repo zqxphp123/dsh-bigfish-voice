@@ -70,7 +70,7 @@ function beepWav(seconds = 0.22, rate = 24000) {
     const quiescent = () => settle((x) => !x.busy, 12000, 'quiescent');
     const say = async (text) => { nextUtterance = text; const before = hearCalls.length; const t = Date.now(); await page.evaluate(() => window.__bfFeedUtterance(1000, 0.13)); await waitFor(async () => { const d = await snap(); const h = hearCalls.length > before && d.speaking; return h ? d : null; }, 4000, 'recognized+speaking ' + text); return t; };
     const s0 = await snap();
-    check('version.loaded.0.8.0', s0.version === '0.8.0', s0.version);
+    check('version.loaded.0.8.0', s0.version === '0.9.0', s0.version);
     check('initial.off.sleep', s0.phase === 'off' && !s0.awake && s0.mood === 'sleep', { phase: s0.phase, mood: s0.mood });
     await page.evaluate(() => document.getElementById('bigfish-voice-root').shadowRoot.getElementById('toggleBtn').click());
     const ready = await waitFor(async () => { const d = await snap(); return d.enabled && d.phase === 'standby' && d.lipAnalyser ? d : null; }, 8000, 'enabled mic');

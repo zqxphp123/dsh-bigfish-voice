@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'"><style>
+html,body{margin:0;width:320px;height:260px;background:transparent;overflow:hidden;pointer-events:none}
+#bubble{--tail-x:160px;position:absolute;left:16px;right:16px;width:auto;box-sizing:border-box;display:none;padding:11px 15px 12px;border-radius:17px;border:2px solid #223978;background:#fff;color:#1b2b58;font:500 14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;box-shadow:0 7px 18px rgba(43,66,150,.20);word-break:break-word;overflow-wrap:anywhere;opacity:0;transform:scale(.9);transition:opacity .16s ease,transform .18s cubic-bezier(.2,.9,.3,1.12)}
+#bubble.show{display:block;opacity:1;transform:scale(1)}
+#bubble::after{content:"";position:absolute;width:14px;height:14px;background:#fff;border:2px solid #223978;transform:rotate(45deg);left:var(--tail-x);margin-left:-8px}
+#bubble[data-placement="above"]::after{bottom:-10px;border-top:0;border-left:0}
+#bubble[data-placement="below"]::after{top:-10px;border-bottom:0;border-right:0}
+</style></head><body><div id="bubble" role="status" aria-live="polite"></div><script src="bubble-renderer.js"></script></body></html>

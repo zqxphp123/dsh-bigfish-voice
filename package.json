@@ -1,7 +1,7 @@
 {
   "name": "dsh-bigfish-voice",
-  "version": "0.8.1",
-  "description": "大肥鱼语音助手：DSH 网页端语音唤醒、连续交流与桌宠联动插件。30+类日常闲聊本地直答（含情绪陪伴、作息、泛闲聊）并由任务意图门控自动分流，真任务交 DSH；悬浮头像旁局部气泡自适应上下左右并随拖动重排，支持自定义称呼/唤醒词、音色克隆与可停止试听、停任务二次确认、应用快速直连。",
+  "version": "0.9.0",
+  "description": "大肥鱼语音助手：DSH 网页端语音唤醒、连续交流，独立桌面悬浮头像与局部气泡（Electron 透明置顶，不依赖 DSH 窗口常驻），桌宠/应用快捷直连，30+类本地闲聊，音色克隆、二次确认停止与任务取消。",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -22,7 +22,8 @@
     "docs/DETAIL.md",
     "docs/assets/*.png",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "desktop"
   ],
   "dsh": {
     "bundle": {
