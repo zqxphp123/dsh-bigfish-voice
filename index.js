@@ -294,7 +294,12 @@ export function apply(ctx, config = {}) {
     if (job.status === 'done' || job.status === 'error' || job.status === 'cancelled') return { ok: true, job: snapshot(job) };
     job.status = 'cancelled'; job.finishedAt = Date.now(); job.updatedAt = job.finishedAt;
     try { job.abort.abort(); } catch { /* ignore */ }
-    try { if (job.sessionId) sc.cancel({ sessionId: job.sessionId }); } catch (e) { log('cancel error', String(e && e.message || e)); }
+    try {
+      if (job.sessionId) {
+        const p = sc.cancel({ sessionId: job.sessionId });
+        if (p && typeof p.catch === 'function') p.catch((e) => log('cancel error', String(e && e.message || e)));
+      }
+    } catch (e) { log('cancel error', String(e && e.message || e)); }
     log('job cancelled', job.id);
     return { ok: true, job: snapshot(job) };
   }

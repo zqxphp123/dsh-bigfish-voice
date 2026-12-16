@@ -15,7 +15,14 @@ window.__ModuleLoader__.load({
     const TTS_FALLBACK = 'edge/zh-CN-XiaoyiNeural';
     const WAKE_WORDS = ['大肥鱼', '大肥魚', '大飞鱼', '大肥渔', '大肥漁', '肥鱼', '肥魚'];
     const STOP_WORDS = new Set(['睡觉', '睡吧', '去睡觉', '退下', '退下吧', '退出', '关闭语音', '关掉语音', '关闭监听', '不用了', '没事了', '没有了', '再见', '拜拜', '先这样', '你先休息', '你先休息吧', '你可以休息了', '好了你可以休息了', '休息吧', '暂停监听']);
-    const CANCEL_WORDS = new Set(['停', '停下', '停止', '取消', '取消吧', '取消任务', '停一下', '停停停', '停停下', '别做了', '不用做了', '算了', '算了别做了', '停下吧', '暂停', '中止', '不要做了']);
+    const CANCEL_WORDS = new Set([
+      '停', '停下', '停止', '取消', '取消吧', '取消任务', '停一下', '停一停', '停停停', '停停下', '停停下吧',
+      '别做了', '不用做了', '算了', '算了别做了', '停下吧', '停下来', '暂停', '中止', '终止', '不要做了',
+      '结束', '结束吧', '结束啦', '结束呀', '结束掉', '够了', '够了别做了', '到此为止', '停手',
+      '结束任务', '结束当前任务', '结束大肥鱼任务', '结束语音任务', '终止任务', '终止当前任务',
+      '停止任务', '停止当前任务', '停止大肥鱼任务', '停止语音任务', '中止任务', '中止当前任务',
+      '取消当前任务', '取消大肥鱼任务', '取消语音任务', '不要继续了', '不用继续了', '别再做了', '别继续了',
+    ]);
     const WAKE_LINES = ['哎，我在呢！有什么事吩咐呀？', '来啦来啦，大肥鱼报到！', '嗯？叫我呀，说吧，要我做什么？', '在的在的，你说吧！'];
     const SLEEP_LINES = ['好嘞，那我先歇着啦，有事再喊我～', '行，我先睡啦，需要我的时候叫一声“大肥鱼”就行。'];
     const ACK_LINES = ['好嘞，我这就去办！', '收到，马上安排～', '交给我吧，稍等一下。'];
@@ -363,7 +370,7 @@ window.__ModuleLoader__.load({
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, speaking: S.speaking, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null });
+      window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -929,8 +936,19 @@ window.__ModuleLoader__.load({
         return /^(好了)?你可以?(先)?(休息|睡觉|退下)(啦|吧|了)?$/.test(norm) || /^先休息(吧|啦)?$/.test(norm) || /^(关闭|停止|关掉)(语音|监听|助手)(吧|啦)?$/.test(norm);
       }
       function isCancelNorm(norm) {
-        if (CANCEL_WORDS.has(norm)) return true;
-        return /^(停|停下|停止|取消|别做了|不用做了|不要做了)(吧|啊|啦|呀|一下)?$/.test(norm) || /^取消(任务|指令|操作)(吧|啦)?$/.test(norm);
+        const raw = String(norm || '');
+        const variants = [raw];
+        // 也接受带唤醒词的说法，例如“大肥鱼，停一下”“大肥鱼结束任务”。
+        const prefixed = raw.replace(/^(?:(?:大肥鱼|大肥魚|大飞鱼|大肥渔|大肥漁|肥鱼|肥魚)(?:呀|啊|吗|呢|喂|嗯|哦|呐|啦|呀)?)+/, '');
+        if (prefixed && prefixed !== raw) variants.push(prefixed);
+        for (const s of variants) {
+          if (!s) continue;
+          if (CANCEL_WORDS.has(s)) return true;
+          if (/^(?:请|麻烦)?(?:你)?(?:先)?(?:停|停下|停止|取消|别做了|不用做了|不要做了|结束|终止|中止|暂停|够了|算了)(?:吧|啊|啦|呀|一下|一停|了)?$/.test(s)) return true;
+          if (/^(?:请|麻烦)?(?:你)?(?:先)?(?:停止|取消|中止|终止|结束|停下|关掉)(?:掉)?(?:当前|现在|正在运行|正在执行|正在做|这|这个|大肥鱼|语音)?(?:任务|指令|操作|语音任务|语音指令|助手|说话)(?:吧|啊|啦|呀|了)?$/.test(s)) return true;
+          if (/^(?:当前|现在|正在运行的|这个|大肥鱼)?(?:任务|语音任务)(?:停|停下|停止|取消|结束|中止|终止)(?:掉)?(?:吧|啊|啦|呀|一下|了)?$/.test(s)) return true;
+        }
+        return false;
       }
 
       // ---------- 本地桌宠控制（不经过大模型，毫秒级响应；走 dsh-pet 官方 HTTP 接口） ----------
@@ -1063,28 +1081,66 @@ window.__ModuleLoader__.load({
       }
 
       async function requestCancel() {
-        const id = S.jobId; if (!id) return;
-        S.jobId = null;
-        try { await postJSON(API + '/cancel', { jobId: id }); } catch { /* ignore */ }
+        const id = S.jobId;
+        if (!id) {
+          // 可能是 /command 还在路上：记下“用户已经喊停”，拿到 jobId 后立刻取消。
+          if (S.busy) S.cancelRequested = true;
+          return;
+        }
+        if (S.cancelRequested) return;
+        S.cancelRequested = true;
+        // 如果正在念“交给我吧 / 请确认一下”，先把旧播报停掉，避免和取消回执叠在一起。
+        if (S.speaking) stopSpeaking();
+        let r = null, err = null;
+        try { r = await postJSON(API + '/cancel', { jobId: id }); }
+        catch (e) { err = e; }
         S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
-        await speak('好，已经停下啦。');
+        const stopped = r && r.ok && r.job && (r.job.status === 'cancelled' || r.job.status === 'done' || r.job.status === 'error');
+        if (stopped) {
+          if (S.jobId === id) S.jobId = null;
+          if (r.job.status === 'done') await speak('当前任务已经结束了，不用再操作啦。');
+          else await speak('好，已经结束当前语音任务啦。');
+        } else if (err || !r) {
+          // 取消请求没有送达：保留 jobId，继续跟踪后台任务，用户还能再喊一次。
+          addLog('system', '停止任务失败：' + shortErr(err || 'DSH 没有回应'));
+          await speak('哎呀，刚才没能停下来，请再对我说一次「停」或「结束」。');
+        } else {
+          const msg = r.message || 'DSH 没有确认停止';
+          if (/没有找到/.test(msg)) {
+            if (S.jobId === id) S.jobId = null;
+            await speak('当前已经没有正在进行的语音任务啦。');
+          } else {
+            addLog('system', '停止任务失败：' + msg);
+            await speak('哎呀，刚才没能停下来：' + msg);
+          }
+        }
+        S.cancelRequested = false;
         S.awakeUntil = Date.now() + AWAKE_MS;
       }
 
       async function handleCommand(cmd) {
         cmd = String(cmd || '').trim(); if (!cmd || S.busy) return;
-        S.busy = true; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+        S.busy = true; S.cancelRequested = false; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
         addLog('user', cmd); setPhase('thinking');
         let r;
         try { r = await postJSON(API + '/command', { text: cmd, freshSession: S.wakeFresh !== false }); }
-        catch (e) { S.busy = false; addLog('system', '连接 DSH 失败：' + shortErr(e)); await speak('哎呀，我没有连上 DSH，待会儿再试试吧。'); return; }
+        catch (e) { S.busy = false; S.cancelRequested = false; addLog('system', '连接 DSH 失败：' + shortErr(e)); await speak('哎呀，我没有连上 DSH，待会儿再试试吧。'); return; }
         if (!r || !r.ok) {
-          S.busy = false; const m = (r && r.message) || 'DSH 没有接受这条指令';
+          S.busy = false; S.cancelRequested = false; const m = (r && r.message) || 'DSH 没有接受这条指令';
           if (r && r.code === 'busy') { await speak(m); return; }
           addLog('system', m); await speak('哎呀，出了点问题：' + m); return;
         }
         S.wakeFresh = false;
         const jobId = r.jobId; S.jobId = jobId;
+        // 在 /command 发出、还没拿到 jobId 的瞬间用户喊了“停/结束”：拿到编号后立即补发取消。
+        if (S.cancelRequested) {
+          // 这里在进入下方 try/finally 之前提前返回，必须自己把忙碌状态收干净。
+          S.cancelRequested = false;
+          await requestCancel();
+          S.busy = false; S.cancelRequested = false; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+          if (S.enabled) setPhase(S.speaking ? 'speaking' : 'standby');
+          return;
+        }
         let needsAnnounced = false, netErrors = 0;
         try {
           await speak(pick(ACK_LINES), { bubble: false, record: false });
@@ -1098,6 +1154,7 @@ window.__ModuleLoader__.load({
             if (S.jobId !== jobId) return;
             if (!sr.ok) { addLog('system', sr.message || '查询任务失败'); setPhase('error'); break; }
             const job = sr.job;
+            if (S.cancelRequested) continue; // 正在等 /cancel 的确认，由 requestCancel 播报并收尾
             if (job.status === 'working') { setPhase('thinking'); }
             else if (job.status === 'needs-input') {
               setPhase('needs-input');
@@ -1109,6 +1166,7 @@ window.__ModuleLoader__.load({
               }
             } else if (job.status === 'done') {
               setPhase('speaking');
+              if (S.jobId === jobId) S.jobId = null; // 任务已结束，不再响应“取消后台任务”
               const reply = String(job.reply || '').trim() || '任务已经执行完啦。';
               S.lastReply = reply;
               await speak(reply);
@@ -1130,7 +1188,7 @@ window.__ModuleLoader__.load({
           addLog('system', '处理回复时出错：' + shortErr(e)); setPhase('error');
         } finally {
           if (S.jobId === jobId) S.jobId = null;
-          S.busy = false; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
+          S.busy = false; S.cancelRequested = false; S.awake = true; S.awakeUntil = Date.now() + AWAKE_MS;
           if (S.enabled) setPhase(S.speaking ? 'speaking' : 'standby');
         }
       }
@@ -1142,7 +1200,8 @@ window.__ModuleLoader__.load({
         }
         if (S.busy) {
           if (isCancelNorm(norm)) { await requestCancel(); return; }
-          updateHeard('听到：' + text + '（还在忙，说「停」可以取消）');
+          // 播报确认语期间的“打断拾音”只处理停/结束，忽略其余内容与可能的 TTS 回声。
+          if (!S.speaking) updateHeard('听到：' + text + '（还在忙，说「停」或「结束」可以取消）');
           return;
         }
         if (opts.fromVoice) { S.recognizing = false; }
@@ -1186,7 +1245,9 @@ window.__ModuleLoader__.load({
         frame.set(input);
         const rms = rmsOf(frame);
         S.uiLevel = rms;
-        if (S.speaking || S.recognizing || !ac) { resetCapture(); return; }
+        // 普通播报时保持静音；但后台任务运行中允许“语音打断”：只用于听清「停 / 结束」这类短指令。
+        const bargeIn = S.speaking && S.busy && !!S.jobId && !S.cancelRequested;
+        if ((S.speaking && !bargeIn) || S.recognizing || !ac) { resetCapture(); return; }
         const thr = Math.max(0.01, S.noise * 3.2 + 0.004) / S.sens;
         if (!S.capturing) {
           S.pre.push(frame); if (S.pre.length > 3) S.pre.shift();
@@ -1247,15 +1308,17 @@ window.__ModuleLoader__.load({
           if (!data || !data.ok) { showHint('语音识别没有成功：' + ((data && data.message) || data && data.reason || '未知原因'), true, 6000); return; }
           const text = String(data.text || '').trim();
           if (!text) return;
-          updateHeard('听到：' + text);
+          const bargeEcho = S.busy && S.speaking && !isCancelNorm(normText(text));
+          if (!bargeEcho) updateHeard('听到：' + text);
           // 识别已完成：先放开 recognizing 闸门，否则 routeUtterance 会把自己刚送来的文本当成“正在识别”直接丢弃
           S.recognizing = false;
+          if (bargeEcho) return;
           await routeUtterance(text, { fromVoice: true });
         } catch (e) {
           showHint('语音识别请求失败：' + shortErr(e), true, 6000);
         } finally {
           S.recognizing = false;
-          if (S.enabled) setPhase(S.busy ? (S.phase === 'needs-input' ? 'needs-input' : 'thinking') : 'standby');
+          if (S.enabled) setPhase(S.speaking ? 'speaking' : (S.busy ? (S.phase === 'needs-input' ? 'needs-input' : 'thinking') : 'standby'));
         }
       }
 
