@@ -1302,6 +1302,83 @@ window.__ModuleLoader__.load({
         { id: 'terminal', label: '终端', names: ['终端', 'terminal'] },
         { id: 'settings', label: '系统设置', names: ['系统设置', '设置'] },
       ];
+      // ---------- 固定工作流（程序记忆）：Markdown 定义存本机，按名直接复跑，不规划、不调用大模型 ----------
+      const WF_CACHE = { names: [], at: 0 };
+      function wfKey(raw) { return String(raw || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ''); }
+      async function loadWorkflowNames(force = false) {
+        if (!force && WF_CACHE.at && Date.now() - WF_CACHE.at < 3000) return WF_CACHE.names;
+        try {
+          const data = await getJSON(API + '/workflows');
+          if (data && data.ok && Array.isArray(data.workflows)) { WF_CACHE.names = data.workflows.map((w) => ({ name: w.name, aliases: Array.isArray(w.aliases) ? w.aliases : [] })); WF_CACHE.at = Date.now(); return WF_CACHE.names; }
+        } catch { /* 旧 Host 没有 /workflows，不影响其他直连功能 */ }
+        WF_CACHE.at = Date.now() - 2500;
+        return WF_CACHE.names;
+      }
+      async function matchWorkflowIntent(norm) {
+        let s = String(norm || '').trim();
+        if (!s) return null;
+        s = s.replace(/^(?:(?:请|麻烦|帮我|帮忙|给我|你帮我|快|快点|赶紧|马上|现在就|先))+/, '').replace(/(?:吧|啊|啦|呀|哦|嘛|呗|咯|喽|好不好|好吗|可以吗)+$/, '').trim();
+        if (!s) return null;
+        let explicit = false, candidate = '';
+        let m = s.match(/^(?:运行|执行|复跑|重跑|重放|回放|走|按|照|照着|套用|复用)(?:一下|下)?(?:固定)?(?:工作流|流程)(?:[：:\s]+|[「『“"'《【]?)(.+?)(?:[」』”"'》】])?$/);
+        if (m && m[1]) { explicit = true; candidate = m[1]; }
+        if (!candidate) {
+          m = s.match(/^(?:复跑|重跑|重放|回放|套用|复用|运行|执行|照着?|按)(?:一下|下)?(?:工作流|流程)?[「『“"'《【]?([^「」『』“”"'《》【】]+?)[」』”"'》】]?$/);
+          if (m && /(?:复跑|重跑|重放|回放|套用|复用|运行|执行|照着?|按)(?:一下|下)?(?:工作流|流程)/.test(s)) { candidate = m[1]; explicit = false; }
+        }
+        // 也支持「把 XXX 流程跑一遍 / 把 XXX 再执行一次」。
+        if (!candidate) {
+          m = s.match(/^(?:把|将)?(.+?)(?:这个|那个)?(?:固定)?(?:工作流|流程)(?:再|重新)?(?:跑|运行|执行|复跑|重放)(?:一下|下|一遍|一次)?$/);
+          if (m && m[1]) { candidate = m[1]; explicit = false; }
+        }
+        const list = await loadWorkflowNames();
+        const tryKey = (raw) => { const k = wfKey(raw); return k ? list.find((w) => wfKey(w.name) === k || w.aliases.some((a) => wfKey(a) === k)) : null; };
+        if (candidate) {
+          const clean = candidate.trim().replace(/^[「『“"'《【]+|[」』”"'》】]+$/g, '').trim();
+          const found = tryKey(clean);
+          if (found) return { name: found.name };
+          return explicit ? { name: clean, missing: true } : null;
+        }
+        // 不带动词时，只有整句话恰好等于已保存工作流的名称或别名才直跑（精准匹配，不做模糊猜测）。
+        const plain = tryKey(s);
+        return plain ? { name: plain.name } : null;
+      }
+      async function handleWorkflowIntent(intent, rawText) {
+        S.lastChatKind = 'workflow'; S.lastChatText = String(rawText || intent.name || '').trim();
+        S.awake = true; touchAwake('activity');
+        addLog('user', String(rawText || intent.name).trim()); updateHeard('听到：' + String(rawText || intent.name).trim()); setPhase('acting');
+        try {
+          let r = null, err = null;
+          if (!intent.missing) { try { r = await postJSON(API + '/workflows/run', { name: intent.name }); } catch (e) { err = e; } }
+          if (r && r.ok) {
+            const ms = Math.max(0, Math.round(Number(r.durationMs) || 0));
+            const steps = Array.isArray(r.steps) ? r.steps.length : 0;
+            addLog('system', '固定工作流直连（未经过大模型）：按「' + r.workflowName + '」完成 ' + steps + ' 步，用时 ' + ms + ' 毫秒。');
+            const spoken = Array.isArray(r.spoken) ? r.spoken.filter(Boolean) : [];
+            const tail = '好，已经按固定流程「' + r.workflowName + '」完成啦。';
+            await speak([...spoken, tail].join(' '), { bubble: false });
+            return;
+          }
+          if (r && r.code === 'workflow-not-found' || intent.missing || (r && !r.code && err)) {
+            const msg = '没有找到名为「' + (intent.name || '') + '」的固定工作流哦。';
+            addLog('system', msg);
+            await speak(msg, { bubble: false }); return;
+          }
+          const msg = r && r.message ? r.message : (err ? '固定工作流服务暂时连不上' : '固定工作流没有执行成功');
+          addLog('system', '固定工作流失败：' + msg);
+          await speak('哎呀，' + msg + '。', { bubble: false });
+        } finally {
+          if (S.enabled && !S.speaking) setPhase(S.busy ? 'thinking' : 'standby');
+          if (S.awake && !S.busy) touchAwake('activity');
+        }
+      }
+      function learnableAppName(name) {
+        const s = String(name || '').trim();
+        if (s.length < 2 || s.length > 30) return false;
+        if (!/[\p{L}]/u.test(s) || !/^[\p{L}\p{N} ._+\-()（）#]+$/u.test(s)) return false;
+        // 这些是功能/窗口而不是要打开的本机应用，继续交给桌宠或 DSH，避免无意义的探测。
+        return !/(?:桌宠|女仆|宠物|捉虫|大肥鱼|语音助手|面板|窗口|界面|会话|聊天|文件|文件夹|网页|网站|链接|浏览器|电脑|摄像头|麦克风)/.test(s);
+      }
       function matchQuickApp(norm) {
         let s = String(norm || '');
         // 允许“请/帮我/快点”等礼貌词与“一下/我的/电脑上的”等口语修饰，但整句必须只是打开某个白名单应用。
@@ -1311,6 +1388,7 @@ window.__ModuleLoader__.load({
         if (objFirst) {
           const name = objFirst[1].replace(/^(?:我的|我电脑上的|电脑上的|本机的)+/, '').replace(/(?:这个|那个)?(?:应用|软件|程序|app|面板|窗口|界面)$/, '');
           for (const a of QUICK_APP_ALIASES) if (a.names.includes(name)) return { id: a.id, label: a.label, reply: '好，已经帮你打开' + a.label + '啦。' };
+          if (learnableAppName(name)) return { id: '', dynamic: true, query: name, label: name };
         }
         const prefix = /^(?:把|将)?(?:(?:打开|开启|启动|运行|开)(?:一下|下|开)?|把)(?:我的|我电脑上的|电脑上的|本机的|一下)?(?:应用|软件|程序)?/;
         const m = s.match(prefix);
@@ -1323,6 +1401,7 @@ window.__ModuleLoader__.load({
         for (const a of QUICK_APP_ALIASES) {
           if (a.names.includes(rest)) return { id: a.id, label: a.label, reply: '好，已经帮你打开' + a.label + '啦。' };
         }
+        if (m[0] && learnableAppName(rest)) return { id: '', dynamic: true, query: rest, label: rest };
         return null;
       }
       async function handleQuickApp(intent, rawText) {
@@ -1331,14 +1410,25 @@ window.__ModuleLoader__.load({
         addLog('user', rawText); updateHeard('听到：' + rawText); setPhase('acting');
         try {
           let r = null, err = null;
-          try { r = await postJSON(API + '/quick/open-app', { app: intent.id }); } catch (e) { err = e; }
+          try { r = await postJSON(API + '/quick/open-app', intent.dynamic ? { app: '', query: intent.query, rawText: String(rawText || '') } : { app: intent.id }); } catch (e) { err = e; }
           if (r && r.ok) {
+            if (r.learned) {
+              const label = r.label || intent.query || intent.label || '应用';
+              const first = !!r.learnedNow;
+              addLog('system', '固定工作流直连（未经过大模型）：' + (first ? '首次打开并自动学会' : '复用已保存的 Markdown 流程') + '「' + (r.workflowName || ('打开' + label)) + '」→ 已打开「' + label + '」。');
+              WF_CACHE.at = 0; loadWorkflowNames(true).catch(() => {});
+              const msg = first
+                ? '好，已经帮主人打开' + label + '啦。我把这次操作记成了固定流程「' + (r.workflowName || ('打开' + label)) + '」，下次直接照着做，不重新想～'
+                : '好，已经打开' + label + '啦。';
+              await speak(msg, { bubble: false });
+              return;
+            }
             addLog('system', '快速直连（未经过大模型）：已打开「' + (r.label || intent.label) + '」。');
             await speak(intent.reply || ('好，已经帮你打开' + intent.label + '啦。'), { bubble: false });
             return;
           }
           const oldHost = !err && r && !r.code && /HTTP 404|not found/i.test(String(r.message || ''));
-          if (err || oldHost || (!err && r && r.code === 'unknown-app')) {
+          if (err || oldHost || (!err && r && (r.code === 'unknown-app' || r.code === 'app-not-found' || r.code === 'app-ambiguous' || r.fallback))) {
             // 旧版 Host 还没提供快速接口 / 临时网络问题时，自动回落到完整助手，功能仍然可用。
             addLog('system', '快速直连暂不可用，已自动交给' + assistantName() + '助手处理。');
             setPhase('thinking');
@@ -1776,8 +1866,10 @@ window.__ModuleLoader__.load({
             updateHeard('听到：' + text);
             await speak(pick(wakeLines())); return;
           }
-          const quickApp = matchQuickApp(rest);
           S.awake = true; touchAwake('activity');
+          const workflowIntent = await matchWorkflowIntent(rest);
+          if (workflowIntent) { await handleWorkflowIntent(workflowIntent, rest); return; }
+          const quickApp = matchQuickApp(rest);
           if (quickApp) { await handleQuickApp(quickApp, rest); return; }
           const petIntent = matchPetIntent(rest);
           if (petIntent) { updateHeard('听到：' + rest); await handlePetIntent(petIntent, rest); return; }
@@ -1793,6 +1885,8 @@ window.__ModuleLoader__.load({
         // 交流中（无需再说唤醒词）也先判断是不是纯闲聊，本地直答。
         const smallTalk = matchSmallTalk(norm);
         if (smallTalk) { await handleSmallTalk(smallTalk, norm, String(text).trim()); return; }
+        const workflowIntent = await matchWorkflowIntent(norm);
+        if (workflowIntent) { await handleWorkflowIntent(workflowIntent, String(text).trim()); return; }
         const quickApp = matchQuickApp(norm);
         if (quickApp) { await handleQuickApp(quickApp, String(text).trim()); return; }
         const petIntent = matchPetIntent(norm);

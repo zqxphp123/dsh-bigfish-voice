@@ -34,7 +34,7 @@ function renderHost() {
   if (!src.includes("export const version = PKG.version")) throw new Error('src/index.js 未导出动态版本号');
   return src;
 }
-const outputs = { 'client.js': renderClient(), 'index.js': renderHost(), 'desktop/orb.svg': read('assets/orb.svg') };
+const outputs = { 'client.js': renderClient(), 'index.js': renderHost(), 'workflows.js': read('src/workflows.js'), 'desktop/orb.svg': read('assets/orb.svg') };
 const stale = [];
 for (const [name, content] of Object.entries(outputs)) {
   const target = path.join(root, name);

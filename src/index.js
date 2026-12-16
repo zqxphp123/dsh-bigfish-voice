@@ -17,6 +17,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createWorkflowEngine, defaultLaunchApp, cleanWorkflowName } from './workflows.js';
 
 export const name = 'bigfish-voice';
 export const inject = ['webServer', 'sessionController', 'workspaceRegistry'];
@@ -134,6 +135,18 @@ export function apply(ctx, config = {}) {
       fs.appendFileSync(logFile, line);
     } catch { /* ignore */ }
   }
+
+  // 固定工作流（程序记忆）：步骤保存在 stateDir/workflows/*.md；固定指令直接执行，不创建 DSH 任务、不调用大模型。
+  const workflowEngine = createWorkflowEngine({
+    stateDir: cfg.stateDir,
+    cwd: cfg.cwd,
+    logger: (...parts) => log('workflow', ...parts),
+    launchApp: (app, ctx) => {
+      const key = String(app || '').trim().toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(QUICK_APPS, key)) return launchQuickApp(key);
+      return defaultLaunchApp(app, { ...ctx, platform: process.platform });
+    },
+  });
 
   const sc = ctx.sessionController;
   const jobs = new Map();
@@ -482,11 +495,58 @@ export function apply(ctx, config = {}) {
     if (sub.startsWith(ROUTE_PREFIX)) sub = sub.slice(ROUTE_PREFIX.length) || '/';
     const method = req.method || 'GET';
     try {
+      if (method === 'GET' && sub === '/workflows') {
+        return sendJson(res, 200, { ok: true, dir: workflowEngine.dir, workflows: workflowEngine.list() });
+      }
+      if (method === 'GET' && sub === '/workflows/get') {
+        const wf = workflowEngine.get(url.searchParams.get('name') || '');
+        return wf ? sendJson(res, 200, { ok: true, workflow: wf }) : sendJson(res, 404, { ok: false, code: 'workflow-not-found', message: '固定工作流不存在' });
+      }
+      if (method === 'POST' && sub === '/workflows/save') {
+        const body = await readJson(req, 128 * 1024);
+        try {
+          const saved = workflowEngine.save(body || {});
+          log('workflow saved', saved.name, saved.source, 'steps=' + saved.steps.length);
+          return sendJson(res, 200, { ok: true, workflow: saved });
+        } catch (e) {
+          return sendJson(res, 400, { ok: false, code: e.code || 'bad-workflow', message: String(e && e.message || e) });
+        }
+      }
+      if (method === 'POST' && sub === '/workflows/run') {
+        const body = await readJson(req, 64 * 1024).catch(() => ({}));
+        const name = cleanWorkflowName(body && body.name);
+        if (!name) return sendJson(res, 400, { ok: false, code: 'bad-name', message: '请告诉我要复跑哪个固定工作流' });
+        const t0 = Date.now();
+        const r = await workflowEngine.run(name, { cwd: cfg.cwd, env: {} });
+        log('workflow run', name, r.ok ? 'ok' : (r.code || 'failed'), Math.round(Date.now() - t0) + 'ms');
+        const status = r.code === 'workflow-not-found' ? 404 : r.code === 'workflow-busy' ? 409 : 200;
+        return sendJson(res, status, { ...r, wallMs: Math.max(0, Date.now() - t0) });
+      }
+      if (method === 'POST' && sub === '/workflows/delete') {
+        const body = await readJson(req, 16 * 1024).catch(() => ({}));
+        const name = cleanWorkflowName(body && body.name);
+        if (!name) return sendJson(res, 400, { ok: false, message: '缺少工作流名称' });
+        const removed = workflowEngine.remove(name);
+        return sendJson(res, removed ? 200 : 404, { ok: removed, removed, message: removed ? `已删除固定工作流「${name}」` : '固定工作流不存在' });
+      }
       if (method === 'GET' && sub === '/quick/apps') {
         return sendJson(res, 200, { ok: true, apps: quickAppList() });
       }
       if (method === 'POST' && sub === '/quick/open-app') {
         const body = await readJson(req, 64 * 1024).catch(() => ({}));
+        // 不在白名单里的“打开某个已安装应用”：首次发现 → 自动写成 Markdown 固定流程 → 立即执行；以后直接复跑，不再扫描。
+        if (body && body.query && !Object.prototype.hasOwnProperty.call(QUICK_APPS, String(body.app || '').trim().toLowerCase())) {
+          const learned = await workflowEngine.learnAndOpenApp(body.query, { cwd: cfg.cwd, rawText: String(body.rawText || '') });
+          if (learned.ok) {
+            log('quick learned app', learned.workflowName, learned.learnedNow ? 'first-learn' : 'cached', (learned.wallMs || 0) + 'ms');
+            return sendJson(res, 200, learned);
+          }
+          if (learned.code === 'app-not-found' || learned.code === 'app-ambiguous' || learned.code === 'bad-query') {
+            // 本机没找到或重名不敢猜：交回完整助手处理，免得卡死或开错软件。
+            return sendJson(res, 404, { ...learned, code: 'unknown-app', detailCode: learned.code, fallback: true });
+          }
+          return sendJson(res, learned.code === 'workflow-busy' ? 409 : 502, learned);
+        }
         const r = await launchQuickApp(body && body.app);
         if (r.ok) { log('quick open app', r.id); return sendJson(res, 200, r); }
         const status = r.code === 'unknown-app' || r.code === 'not-installed' ? 404 : r.code === 'unsupported' ? 400 : 502;
@@ -666,6 +726,7 @@ export function apply(ctx, config = {}) {
     log('host plugin started; route registered', ROUTE_PREFIX);
     return () => {
       disposed = true;
+      try { workflowEngine.dispose(); } catch { /* ignore */ }
       try { stopDesktopHelper(); } catch { /* ignore */ }
       try { unregister(); } catch { /* ignore */ }
       for (const job of jobs.values()) {
