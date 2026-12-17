@@ -86,7 +86,7 @@ function beepWav(seconds = 0.22, rate = 24000) {
 
     const clickId = (id) => page.evaluate((id) => document.getElementById('bigfish-voice-root').shadowRoot.getElementById(id).click(), id);
     const s0 = await snap();
-    check('v012.version', s0.version === '0.12.0', s0.version);
+    check('v012.version', s0.version === '0.12.1', s0.version);
     const initial = await waitFor(async () => { const d = await snap(); return d.voiceprint && d.voiceprint.enrolled ? d : null; }, 5000, 'voiceprint status loaded');
     check('initial.off', initial.phase === 'off' && !initial.enabled && !initial.freshSessionGranted, { phase: initial.phase, enabled: initial.enabled, fresh: initial.freshSessionGranted, vp: initial.voiceprint });
     // 填用户称呼等实际页面有多个已启用偏好残留时不影响本隔离 profile。

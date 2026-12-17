@@ -315,7 +315,7 @@ window.__ModuleLoader__.load({
       const initialName = readStoredText(KEYS.name, DEFAULT_NAME).slice(0, 12) || DEFAULT_NAME;
       const initialWake = readStoredText(KEYS.wake, initialName).slice(0, 12) || initialName;
       const S = {
-        enabled: false, phase: 'off', awake: false, awakeUntil: 0, lastActivityAt: 0, lastActivityKind: '', busy: false, jobId: null,
+        enabled: false, phase: 'off', awake: false, awakeUntil: 0, lastActivityAt: 0, lastActivityKind: '', busy: false, jobId: null, jobNeedsInput: false,
         speaking: false, recognizing: false, capturing: false, hot: 0, noise: 0.006, uiLevel: 0,
         pre: [], seg: [], silence: 0, voiced: 0, sampleRate: 16000,
         denoise: 'off', denoiseEngine: '', denoiseReason: '', denoiseMs: 0,
@@ -332,7 +332,7 @@ window.__ModuleLoader__.load({
         custom: { ready: {}, recordings: [], active: 'default' },
         previewId: '', previewAudio: null,
         lip: { ac: null, analyser: null, buf: null, freq: null, src: null, playing: false },
-        disposed: false, raf: 0, timers: new Set(), lastChatKind: '', lastChatText: '',
+        disposed: false, raf: 0, timers: new Set(), lastChatKind: '', lastChatText: '', busyNoticeAt: 0,
         awaitingCancel: false, cancelConfirmReadyAt: 0, cancelConfirmTimer: null,
       };
       if (el.sensRange) el.sensRange.value = String(S.sens);
@@ -679,7 +679,7 @@ window.__ModuleLoader__.load({
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-        window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null, assistantName: assistantName(), wakeWord: wakeWord(), orbBubble: S.orbBubbleText || '', orbBubbleShown: !!(el.orbBubble && el.orbBubble.classList.contains('show')), orbBubbleSide: S.orbBubbleSide || '', orbBubbleRect: (() => { try { if (el.orbBubble && el.orbBubble.classList.contains('show')) { const r = el.orbBubble.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; } } catch { /* ignore */ } return null; })(), loggingMessages: S.logs.map((m) => ({ role: m.role, text: m.text })), lastChatKind: S.lastChatKind || '', lastChatText: S.lastChatText || '', orbMode: S.orbMode, desktopManaged: !!desktopSync.managed, denoise: S.denoise, denoiseEngine: S.denoiseEngine, denoiseReason: S.denoiseReason, denoiseMs: S.denoiseMs, noiseFloor: Number(S.noise.toFixed(5)), capturing: !!S.capturing, sampleRate: S.sampleRate, freshSessionGranted: S.freshSessionGranted === true, voiceprint: { enrolled: !!S.vp.enrolled, status: S.vp.status, dim: S.vp.dim || null, rejected: S.vp.rejected || 0, accepted: S.vp.accepted || 0, lastScore: S.vp.lastScore, error: S.vp.error || '', busy: !!S.vp.busy } });
+        window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, jobNeedsInput: !!S.jobNeedsInput, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null, assistantName: assistantName(), wakeWord: wakeWord(), orbBubble: S.orbBubbleText || '', orbBubbleShown: !!(el.orbBubble && el.orbBubble.classList.contains('show')), orbBubbleSide: S.orbBubbleSide || '', orbBubbleRect: (() => { try { if (el.orbBubble && el.orbBubble.classList.contains('show')) { const r = el.orbBubble.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; } } catch { /* ignore */ } return null; })(), loggingMessages: S.logs.map((m) => ({ role: m.role, text: m.text })), lastChatKind: S.lastChatKind || '', lastChatText: S.lastChatText || '', orbMode: S.orbMode, desktopManaged: !!desktopSync.managed, denoise: S.denoise, denoiseEngine: S.denoiseEngine, denoiseReason: S.denoiseReason, denoiseMs: S.denoiseMs, noiseFloor: Number(S.noise.toFixed(5)), capturing: !!S.capturing, sampleRate: S.sampleRate, freshSessionGranted: S.freshSessionGranted === true, voiceprint: { enrolled: !!S.vp.enrolled, status: S.vp.status, dim: S.vp.dim || null, rejected: S.vp.rejected || 0, accepted: S.vp.accepted || 0, lastScore: S.vp.lastScore, error: S.vp.error || '', busy: !!S.vp.busy } });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -1728,7 +1728,7 @@ window.__ModuleLoader__.load({
         armCancelConfirmTimeout();
       }
 
-      async function requestCancel() {
+      async function requestCancel(opts = {}) {
         const id = S.jobId;
         if (!id) {
           // 可能是 /command 还在路上：记下“用户已经喊停”，拿到 jobId 后立刻取消。
@@ -1747,7 +1747,9 @@ window.__ModuleLoader__.load({
         const stopped = r && r.ok && r.job && (r.job.status === 'cancelled' || r.job.status === 'done' || r.job.status === 'error');
         if (stopped) {
           if (S.jobId === id) S.jobId = null;
-          if (r.job.status === 'done') await speak('当前任务已经结束了，不用再操作啦。');
+          S.jobNeedsInput = false;
+          if (r.job.status === 'done') { if (!opts.quiet) await speak('当前任务已经结束了，不用再操作啦。'); }
+          else if (opts.quiet) addLog('system', '已放下上一条任务，语音恢复自由交流。');
           else await speak('好，已经结束当前语音任务啦。');
         } else if (err || !r) {
           // 取消请求没有送达：保留 jobId，继续跟踪后台任务，用户还能再喊一次。
@@ -1791,7 +1793,8 @@ window.__ModuleLoader__.load({
           if (S.enabled) setPhase(S.speaking ? 'speaking' : 'standby');
           return;
         }
-        let needsAnnounced = false, netErrors = 0;
+        S.jobNeedsInput = false;
+        let needsAnnounced = false, needsSince = 0, lastStatus = '', workingSince = 0, netErrors = 0;
         try {
           await speak(pick(ACK_LINES), { bubble: false, record: false });
           const started = Date.now();
@@ -1805,16 +1808,30 @@ window.__ModuleLoader__.load({
             if (!sr.ok) { addLog('system', sr.message || '查询任务失败'); setPhase('error'); break; }
             const job = sr.job;
             if (S.cancelRequested || S.awaitingCancel) continue; // 等二次确认/等 /cancel 时保持任务运行，不抢着播报或覆盖确认阶段
-            if (job.status === 'working') { setPhase('thinking'); }
+            if (job.status === 'working') {
+              setPhase('thinking');
+              if (lastStatus !== 'working') { workingSince = Date.now(); S.jobNeedsInput = false; }
+              // 刚才的确认已经回答、任务重新开始工作：下一次确认重新计时。
+              if (needsAnnounced && Date.now() - workingSince > 1800) { needsAnnounced = false; needsSince = 0; }
+            }
             else if (job.status === 'needs-input') {
+              S.jobNeedsInput = true;
               setPhase('needs-input');
               if (!needsAnnounced) {
                 needsAnnounced = true;
+                needsSince = Date.now();
                 const kind = (job.pendingInput || []).join(',');
-                await speak('这一步需要你确认一下，麻烦点开 DSH 窗口里「' + assistantName() + '语音助手」这个会话，点一下允许或者回答我哦。' + (kind.includes('question') ? '它好像有个问题要问你。' : ''));
+                await speak('这一步需要你确认一下，麻烦点开 DSH 窗口里「' + assistantName() + '语音助手」这个会话，点一下允许或者回答我哦。' + (kind.includes('question') ? '它好像有个问题要问你。' : '') + '不想继续或者想换个要求，直接说「取消」或新的吩咐就行。');
                 if (S.jobId !== jobId) return;
               }
+              // 不把语音永久卡在等待人工点击上：30 秒仍无人确认就自动放下这条任务，恢复自由交流。
+              if (needsSince && Date.now() - needsSince > 30000 && !S.cancelRequested && !S.awaitingCancel) {
+                addLog('system', '这条任务等你确认超过 30 秒，我先结束它，把语音交还给你。');
+                await requestCancel({ quiet: true });
+                break;
+              }
             } else if (job.status === 'done') {
+              S.jobNeedsInput = false;
               setPhase('speaking');
               if (S.jobId === jobId) S.jobId = null; // 任务已结束，不再响应“取消后台任务”
               const reply = String(job.reply || '').trim() || '任务已经执行完啦。';
@@ -1822,6 +1839,7 @@ window.__ModuleLoader__.load({
               await speak(reply);
               break;
             } else if (job.status === 'cancelled') {
+              S.jobNeedsInput = false;
               if (S.jobId === jobId) await speak('好，已经停下来啦。', { record: false });
               break;
             } else if (job.status === 'error') {
@@ -1829,6 +1847,7 @@ window.__ModuleLoader__.load({
               await speak('哎呀，任务出了点问题：' + (job.error || '未知错误'));
               break;
             }
+            lastStatus = job.status;
             if (Date.now() - started > 11 * 60 * 1000) {
               S.jobId = null; try { await postJSON(API + '/cancel', { jobId }); } catch { /* ignore */ }
               await speak('这个任务有点久，我先帮你停下来啦。'); break;
@@ -1838,7 +1857,7 @@ window.__ModuleLoader__.load({
           addLog('system', '处理回复时出错：' + shortErr(e)); setPhase('error');
         } finally {
           if (S.jobId === jobId) S.jobId = null;
-          S.busy = false; S.cancelRequested = false; clearCancelConfirm(); S.awake = true; touchAwake('activity');
+          S.busy = false; S.jobNeedsInput = false; S.cancelRequested = false; clearCancelConfirm(); S.awake = true; touchAwake('activity');
           if (S.enabled) setPhase(S.speaking ? 'speaking' : 'standby');
         }
       }
@@ -1886,9 +1905,39 @@ window.__ModuleLoader__.load({
             updateHeard('听到：' + text + '（未确认，任务继续）');
             return;
           }
+          // 等待人工确认/回答时：不能把主人后面说的话全吞掉，否则听感上就是“卡住没交流”。
+          if (S.jobNeedsInput) {
+            if (isCancelNorm(norm)) {
+              S.awake = true; touchAwake('activity');
+              updateHeard('听到：' + text + '（直接取消等待中的任务）');
+              addLog('system', '任务正停在确认环节，按你的语音要求直接取消。');
+              await requestCancel(); return;
+            }
+            const isApprovalLike = /^(?:允许|同意|可以|好|好的|行|行吧|确认|确定|没问题|批准|通过|嗯|嗯嗯)(?:呀|啊|吧|啦|哦|的)?$/.test(norm);
+            if (isApprovalLike) {
+              if (!S.speaking) await speak('这一条需要你在 DSH 窗口里点一下允许或者回答。不想继续的话，可以对我说取消。', { record: false });
+              return;
+            }
+            // 主人已经说出了新的要求：先放下卡在确认环节的旧任务，再正常处理新话，绝不吞掉。
+            if (S.speaking) stopSpeaking();
+            S.awake = true; touchAwake('activity');
+            updateHeard('听到：' + text + '（先放下等待确认的旧任务）');
+            addLog('system', '上一条任务还在等待确认，先按你的新吩咐放下它，再继续交流。');
+            await requestCancel({ quiet: true });
+            for (let i = 0; i < 40 && (S.busy || S.jobId); i++) await delay(80);
+            if (S.busy || S.jobId) return;
+            S.awake = true; touchAwake('activity');
+            if (S.enabled) setPhase('standby');
+            await routeUtterance(text, opts);
+            return;
+          }
           if (isCancelNorm(norm)) { await askCancelConfirm(String(text).trim() || norm); return; }
-          // 播报确认语期间的“打断拾音”只处理停/结束，忽略其余内容与可能的 TTS 回声。
-          if (!S.speaking) updateHeard('听到：' + text + '（还在忙，说「停」或「结束」可以取消）');
+          // 任务正常执行中：不装哑巴，用一句简短口播告诉主人可以取消；忽略可能的 TTS 回声。
+          if (!S.speaking && Date.now() - (S.busyNoticeAt || 0) > 8000) {
+            S.busyNoticeAt = Date.now();
+            updateHeard('听到：' + text + '（还在忙，说「停」或「结束」可以取消）');
+            await speak('我还在处理上一条任务，稍等一下。想结束的话说「停」或「结束」。', { record: false });
+          }
           return;
         }
         if (opts.fromVoice) { S.recognizing = false; }
@@ -1986,7 +2035,7 @@ window.__ModuleLoader__.load({
         if (el.vpClearBtn) el.vpClearBtn.hidden = !vp.enrolled || st === 'recording' || st === 'enrolling';
         if (el.voiceprintNote) {
           if (vp.error) el.voiceprintNote.textContent = vp.error;
-          else if (vp.enrolled) el.voiceprintNote.textContent = '仅主人本人通过核验的语音才会送去语音识别；旁人、歌曲、电视和 TTS 播报会被静默忽略。已锁定 ' + (vp.dim || 192) + ' 维声纹，已放行 ' + vp.accepted + ' 段，已拦截 ' + vp.rejected + ' 段。';
+          else if (vp.enrolled) el.voiceprintNote.textContent = '仅主人本人通过核验的语音才会送去语音识别；旁人、歌曲、电视和 TTS 播报会被静默忽略。已锁定 ' + (vp.dim || 192) + ' 维声纹，已放行 ' + vp.accepted + ' 段，已拦截 ' + vp.rejected + ' 段。' + (Number.isFinite(vp.lastScore) ? '最近一次相似度 ' + vp.lastScore.toFixed(3) + '（阈值 ' + Number(vp.threshold || 0.55).toFixed(2) + '）。' : '');
           else el.voiceprintNote.textContent = '只认主人的真实声音：点「录入我的声纹」，自然说 3–5 秒；录好后自动开启语音。旁人、歌曲、电视和 TTS 播报不会触发互动；声纹只保存在这台电脑。';
         }
       }

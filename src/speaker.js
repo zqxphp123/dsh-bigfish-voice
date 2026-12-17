@@ -5,7 +5,10 @@ import { spawn } from 'node:child_process';
 // CAM++ (3D-Speaker / sherpa-onnx). Cosine similarity threshold is deliberately
 // conservative: unrelated speakers are rejected before wake/small-talk handling.
 export const SPEAKER_MODEL_VERSION = 'campplus-zh-cn-16k-v1';
-export const SPEAKER_THRESHOLD = Number(process.env.BIGFISH_SPEAKER_THRESHOLD || 0.62);
+// 0.62 对真实麦克风、近距离小声、带一点环境伴奏的主人语音偏严；实测他人和合成音
+// 通常低于 0.40，因此把默认阈值降到 0.55，兼顾只认主人和正常交流的召回率。
+// 仍可用 BIGFISH_SPEAKER_THRESHOLD 显式覆盖；旧档案里记录的过严阈值不再锁死新默认。
+export const SPEAKER_THRESHOLD = Number(process.env.BIGFISH_SPEAKER_THRESHOLD || 0.55);
 export const SPEAKER_DIM = 192;
 export const SPEAKER_MIN_SECONDS = 1.2;
 
@@ -32,7 +35,7 @@ export function createSpeakerVerifier({ stateDir, pythonPath, log = () => {} }) 
       const p = JSON.parse(fs.readFileSync(profilePath, 'utf8'));
       const vector = normalizedVec(p.vector);
       if (!vector || vector.length !== SPEAKER_DIM || p.model !== SPEAKER_MODEL_VERSION) return null;
-      return { vector, dim: vector.length, model: p.model, createdAt: p.createdAt || 0, updatedAt: p.updatedAt || p.createdAt || 0, threshold: Number(p.threshold) || SPEAKER_THRESHOLD };
+      return { vector, dim: vector.length, model: p.model, createdAt: p.createdAt || 0, updatedAt: p.updatedAt || p.createdAt || 0, threshold: SPEAKER_THRESHOLD };
     } catch { return null; }
   }
   function status() {
@@ -82,10 +85,16 @@ export function createSpeakerVerifier({ stateDir, pythonPath, log = () => {} }) 
     const p = readProfile();
     if (!p) return { ok: false, error: '还没有录入主人的声纹。', code: 'not_enrolled' };
     const r = await embed(audioDataUrl);
-    if (!r.ok) return r;
+    if (!r.ok) {
+      if (r.code !== 'not_enrolled') log('speaker verify error', r.code || 'failed', r.error || '');
+      return r;
+    }
     const score = cosine(p.vector, r.vector);
-    const threshold = p.threshold || SPEAKER_THRESHOLD;
-    return { ok: true, match: score >= threshold, score: Number(score.toFixed(4)), threshold, margin: Number((score - threshold).toFixed(4)), seconds: r.seconds };
+    const threshold = SPEAKER_THRESHOLD;
+    const match = score >= threshold;
+    // 只记录分数、阈值和时长，不记录原始音频或声纹向量；方便在 host.log 里定位误拒/误放行。
+    log('speaker verify', match ? 'pass' : 'reject', 'score=' + score.toFixed(4), 'threshold=' + threshold.toFixed(2), 'seconds=' + r.seconds.toFixed(2));
+    return { ok: true, match, score: Number(score.toFixed(4)), threshold, margin: Number((score - threshold).toFixed(4)), seconds: r.seconds };
   }
   return { status, enroll, verify, reset: () => { try { fs.rmSync(profilePath, { force: true }); } catch {} }, readProfile, modelPath };
 }

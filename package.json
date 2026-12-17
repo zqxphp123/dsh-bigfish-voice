@@ -1,6 +1,6 @@
 {
   "name": "dsh-bigfish-voice",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "大肥鱼语音助手：DSH 网页端语音唤醒、连续交流、本机 GTCRN 嘈杂环境人声增强、CAM++ 主人声纹锁定、网易云音乐搜索缓存与播放直达、固定工作流/应用操作记忆、独立桌面悬浮头像与局部气泡、音色克隆、二次确认停止与任务取消。",
   "type": "module",
   "exports": {
