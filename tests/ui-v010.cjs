@@ -69,7 +69,7 @@ function beepWav(seconds = 0.12, rate = 24000) {
     const waitIdle = (pred, ms, label) => waitFor(async () => { const x = await snap(); if (!pred(x) || x.speaking || x.busy) return null; await sleep(320); const y = await snap(); return (!y.speaking && !y.busy && pred(y)) ? y : null; }, ms, label);
     const sendText = async (text) => { await page.evaluate((text) => { const sh = document.getElementById('bigfish-voice-root').shadowRoot; const inp = sh.getElementById('typeInput'); inp.value = text; inp.dispatchEvent(new Event('input', { bubbles: true })); sh.getElementById('typeForm').requestSubmit(); }, text); };
     const clickId = (id) => page.evaluate((id) => document.getElementById('bigfish-voice-root').shadowRoot.getElementById(id).click(), id);
-    const s0 = await snap(); check('v010.version', s0.version === '0.10.0', s0.version);
+    const s0 = await snap(); check('v010.version', s0.version === '0.11.0', s0.version);
     await clickId('toggleBtn'); await waitFor(async () => { const d = await snap(); return d.enabled && d.phase === 'standby' ? d : null; }, 12000, 'enabled ready');
     await page.waitForTimeout(350);
 

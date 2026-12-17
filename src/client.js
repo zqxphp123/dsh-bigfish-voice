@@ -39,6 +39,9 @@ window.__ModuleLoader__.load({
     const ORB_SIZE = 72;       // 悬浮图标边长
     const ORB_EDGE = 6;        // 图标与视口边缘的最小留白
     const BIGFISH_VERSION = __BIGFISH_VERSION__;
+    // 本地神经网络人声增强（GTCRN，16k/48k）：WASM 与 AudioWorklet 随构建内联，不上传原始麦克风。
+    const GTCRN_WORKLET_SOURCE = __BIGFISH_GTCRN_WORKLET__;
+    const GTCRN_WASM_B64 = __BIGFISH_GTCRN_WASM_B64__;
     // 角色立绘、悬浮头像与睡觉动画在构建时内联（见 scripts/build.mjs）。
     // 睡觉直接使用 dsh-pet 的原生「睡觉-循环」动画，而不是另画一张睡觉图。
     const MASCOT_SVG = __BIGFISH_MASCOT_SVG__;
@@ -239,6 +242,9 @@ window.__ModuleLoader__.load({
   .identityBox .textInput { flex: 1; min-width: 0; width: 1px; border: 1px solid #d5ddf7; border-radius: 8px; padding: 4px 7px; font-size: 12px; background: #fff; color: #263156; font-family: inherit; outline: none; }
   .identityBox .textInput:focus { border-color: #7c93ff; box-shadow: 0 0 0 3px rgba(77,107,254,.12); }
   .identityNote { margin-top: 5px; font-size: 11px; color: #7b86a5; line-height: 1.5; }
+  .noiseState { font-size: 11px; line-height: 1.2; padding: 3px 8px; border-radius: 999px; color: #3073cf; background: #edf4ff; border: 1px solid #d2e2ff; white-space: nowrap; }
+  .noiseState.active { color: #177457; background: #e9f9f0; border-color: #b8e6d1; }
+  .noiseState.fallback { color: #956115; background: #fff6e8; border-color: #f1d9b4; }
   .version { font-size: 10px; color: #97a1bf; text-align: center; margin-top: 6px; letter-spacing: .2px; }
   .version a { color: #6b7dc2; text-decoration: none; }
 </style>
@@ -282,6 +288,8 @@ window.__ModuleLoader__.load({
         <div class="recList" id="recList"></div>
       </div>
       <div class="settingRow"><label for="sensRange">麦克风灵敏度</label><input id="sensRange" type="range" min="0.6" max="2" step="0.1" value="1"></div>
+      <div class="settingRow"><label>环境降噪</label><span class="noiseState" id="noiseState">随语音开启</span></div>
+      <div class="identityNote" id="noiseNote">本地 AI 人声增强：自动压低风扇、空调、键盘、车流、音乐等背景噪声，只把提炼后的清晰人声送去识别。</div>
     </details>
     <div class="wsBox"><div class="settingRow"><label for="workspaceName">语音工作区</label><input class="textInput" id="workspaceName" maxlength="24" placeholder="大肥鱼" aria-label="语音工作区名称"><button type="button" class="miniBtn" id="saveWorkspaceBtn">保存</button></div><div class="wsNote" id="workspaceNote">每次唤醒都会在「大肥鱼」工作区里新建一个普通会话，历史可在侧栏回看。</div></div>
     <div class="hint" id="hint">需保持本页面打开并允许麦克风；结果会显示在桌宠气泡里并由语音念出来。</div>
@@ -293,7 +301,7 @@ window.__ModuleLoader__.load({
 
       document.body.appendChild(host);
       const $ = (id) => shadow.getElementById(id);
-      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn'), panelTitle: $('panelTitle'), versionLine: $('versionLine'), orbBubble: $('orbBubble'), orbBubbleText: $('orbBubbleText'), assistantName: $('assistantName'), wakeInput: $('wakeInput'), saveIdentityBtn: $('saveIdentityBtn'), identityNote: $('identityNote'), orbModeSel: $('orbModeSel'), orbModeNote: $('orbModeNote') };
+      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn'), panelTitle: $('panelTitle'), versionLine: $('versionLine'), orbBubble: $('orbBubble'), orbBubbleText: $('orbBubbleText'), assistantName: $('assistantName'), wakeInput: $('wakeInput'), saveIdentityBtn: $('saveIdentityBtn'), identityNote: $('identityNote'), orbModeSel: $('orbModeSel'), orbModeNote: $('orbModeNote'), noiseState: $('noiseState'), noiseNote: $('noiseNote') };
 
       const savedSens = parseFloat(localStorage.getItem(KEYS.sens) || '1');
       const savedVol = parseFloat(localStorage.getItem(KEYS.volume) || '1');
@@ -304,6 +312,7 @@ window.__ModuleLoader__.load({
         enabled: false, phase: 'off', awake: false, awakeUntil: 0, lastActivityAt: 0, lastActivityKind: '', busy: false, jobId: null,
         speaking: false, recognizing: false, capturing: false, hot: 0, noise: 0.006, uiLevel: 0,
         pre: [], seg: [], silence: 0, voiced: 0, sampleRate: 16000,
+        denoise: 'off', denoiseEngine: '', denoiseReason: '', denoiseMs: 0,
         voice: localStorage.getItem(KEYS.voice) || TTS_FALLBACK,
         sens: Number.isFinite(savedSens) && savedSens > 0.2 ? Math.min(2, Math.max(0.6, savedSens)) : 1,
         volume: Number.isFinite(savedVol) ? Math.min(1, Math.max(0, savedVol)) : 1,
@@ -659,11 +668,11 @@ window.__ModuleLoader__.load({
         el.hostCleanupDrag = () => { window.removeEventListener('resize', onViewportChange); };
       }
 
-      let ac = null, mediaStream = null, sourceNode = null, procNode = null, sinkNode = null;
+      let ac = null, mediaStream = null, sourceNode = null, procNode = null, sinkNode = null, denoiseNode = null;
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-        window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null, assistantName: assistantName(), wakeWord: wakeWord(), orbBubble: S.orbBubbleText || '', orbBubbleShown: !!(el.orbBubble && el.orbBubble.classList.contains('show')), orbBubbleSide: S.orbBubbleSide || '', orbBubbleRect: (() => { try { if (el.orbBubble && el.orbBubble.classList.contains('show')) { const r = el.orbBubble.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; } } catch { /* ignore */ } return null; })(), loggingMessages: S.logs.map((m) => ({ role: m.role, text: m.text })), lastChatKind: S.lastChatKind || '', lastChatText: S.lastChatText || '', orbMode: S.orbMode, desktopManaged: !!desktopSync.managed });
+        window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null, assistantName: assistantName(), wakeWord: wakeWord(), orbBubble: S.orbBubbleText || '', orbBubbleShown: !!(el.orbBubble && el.orbBubble.classList.contains('show')), orbBubbleSide: S.orbBubbleSide || '', orbBubbleRect: (() => { try { if (el.orbBubble && el.orbBubble.classList.contains('show')) { const r = el.orbBubble.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; } } catch { /* ignore */ } return null; })(), loggingMessages: S.logs.map((m) => ({ role: m.role, text: m.text })), lastChatKind: S.lastChatKind || '', lastChatText: S.lastChatText || '', orbMode: S.orbMode, desktopManaged: !!desktopSync.managed, denoise: S.denoise, denoiseEngine: S.denoiseEngine, denoiseReason: S.denoiseReason, denoiseMs: S.denoiseMs, noiseFloor: Number(S.noise.toFixed(5)), capturing: !!S.capturing, sampleRate: S.sampleRate });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -1905,6 +1914,64 @@ window.__ModuleLoader__.load({
       function resetCapture() { S.capturing = false; S.hot = 0; S.silence = 0; S.voiced = 0; S.seg = []; S.pre = []; }
       function rmsOf(f) { let sum = 0; for (let i = 0; i < f.length; i++) sum += f[i] * f[i]; return Math.sqrt(sum / f.length); }
 
+      function updateNoiseUI() {
+        if (!el.noiseState) return;
+        let text = '随语音开启', cls = 'noiseState';
+        if (S.denoise === 'starting') text = '正在加载人声增强…';
+        else if (S.denoise === 'active') { text = '● GTCRN 人声增强 · 运行中'; cls += ' active'; }
+        else if (S.denoise === 'fallback') { text = '浏览器降噪 · 增强已回退'; cls += ' fallback'; }
+        else if (S.denoise === 'error') { text = '降噪未启动'; cls += ' fallback'; }
+        el.noiseState.className = cls;
+        el.noiseState.textContent = text;
+        el.noiseState.title = S.denoiseReason || '本地 16 kHz 神经网络人声增强';
+        if (el.noiseNote) el.noiseNote.textContent = S.denoise === 'fallback'
+          ? '增强引擎未能在当前音频环境加载，已自动回退到浏览器降噪并继续正常工作。'
+          : '本地 AI 人声增强：自动压低风扇、空调、键盘、车流、音乐等背景噪声，只把提炼后的清晰人声送去识别。';
+      }
+
+      function decodeGtcrnWasm() {
+        const bin = atob(GTCRN_WASM_B64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes.buffer;
+      }
+
+      // 音频链：麦克风 → GTCRN（本地神经网络人声增强，约 24ms 帧延迟）→ 自适应 VAD。
+      // 模型随客户端打包在本地运行；任何加载异常都自动旁路到原始麦克风，避免“开启后听不见”。
+      async function createGtcrnNode(a) {
+        if (!a.audioWorklet || typeof AudioWorkletNode === 'undefined') throw new Error('AudioWorklet 不可用');
+        if (a.sampleRate !== 16000 && a.sampleRate !== 48000) throw new Error('当前采样率不支持人声增强：' + a.sampleRate);
+        const url = URL.createObjectURL(new Blob([GTCRN_WORKLET_SOURCE], { type: 'application/javascript' }));
+        let timer = null;
+        try {
+          await Promise.race([
+            a.audioWorklet.addModule(url),
+            new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('人声增强模块加载超时')), 2500); }),
+          ]);
+        } finally {
+          if (timer) clearTimeout(timer);
+          try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+        }
+        return new AudioWorkletNode(a, '@sapphi-red/web-noise-suppressor/gtcrn', {
+          numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+          channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers',
+          processorOptions: { maxChannels: 1, wasmBinary: decodeGtcrnWasm() },
+        });
+      }
+
+      function bypassDenoise(node, reason) {
+        if (!node || denoiseNode !== node) return;
+        try { node.port.postMessage('destroy'); } catch { /* ignore */ }
+        try { node.disconnect(); } catch { /* ignore */ }
+        denoiseNode = null;
+        if (sourceNode && procNode) {
+          try { sourceNode.disconnect(); } catch { /* ignore */ }
+          try { sourceNode.connect(procNode); } catch { /* ignore */ }
+        }
+        S.denoise = 'fallback'; S.denoiseEngine = ''; S.denoiseReason = String(reason || 'processor-error');
+        updateNoiseUI();
+      }
+
       function onAudio(ev) {
         if (!S.enabled || S.disposed) return;
         const input = ev.inputBuffer.getChannelData(0);
@@ -1994,7 +2061,8 @@ window.__ModuleLoader__.load({
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) throw new Error('浏览器不支持音频处理');
         setPhase('starting'); updateHeard('正在打开麦克风…');
-        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+        S.denoise = 'starting'; S.denoiseEngine = ''; S.denoiseReason = ''; S.denoiseMs = 0; updateNoiseUI();
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true }, video: false });
         let a;
         try { a = new AC({ sampleRate: 16000, latencyHint: 'interactive' }); } catch { a = new AC(); }
         if (a.state === 'suspended') { try { await a.resume(); } catch { /* ignore */ } }
@@ -2003,9 +2071,28 @@ window.__ModuleLoader__.load({
         procNode = a.createScriptProcessor(2048, 1, 1);
         procNode.onaudioprocess = onAudio;
         sinkNode = a.createGain(); sinkNode.gain.value = 0;
-        sourceNode.connect(procNode); procNode.connect(sinkNode); sinkNode.connect(a.destination);
-        S.noise = 0.006; S.sampleRate = a.sampleRate || 16000;
+        const t0 = performance.now();
+        try {
+          const node = await createGtcrnNode(a);
+          denoiseNode = node;
+          node.addEventListener('processorerror', () => bypassDenoise(node, 'processor-error'));
+          node.connect(procNode);
+          sourceNode.connect(node);
+          S.denoise = 'active'; S.denoiseEngine = 'gtcrn-wasm'; S.denoiseReason = '';
+          S.denoiseMs = Math.round(performance.now() - t0);
+        } catch (e) {
+          // 字体/旧浏览器/受限上下文回退：仍保留浏览器自带 noiseSuppression / echoCancellation / AGC。
+          if (denoiseNode) { try { denoiseNode.port.postMessage('destroy'); denoiseNode.disconnect(); } catch { /* ignore */ } denoiseNode = null; }
+          console.warn('[bigfish-voice] GTCRN 人声增强不可用，已回退浏览器降噪：', shortErr(e));
+          sourceNode.connect(procNode);
+          S.denoise = 'fallback'; S.denoiseEngine = ''; S.denoiseReason = shortErr(e);
+        }
+        procNode.connect(sinkNode); sinkNode.connect(a.destination);
+        // 神经网络刚启动的头几帧可能有少量稳态噪声残留；给启用增强后的噪声底一个更保守的初值，
+        // 配合下面「连续两帧越过门限才捕获」与自适应噪声底，减少嘈杂环境下的误唤醒；安静后噪声底会自行回落。
+        S.noise = 0.006;
         resetCapture();
+        updateNoiseUI();
       }
 
       async function enableVoice(interactive = true) {
@@ -2031,12 +2118,14 @@ window.__ModuleLoader__.load({
       function stopMic() {
         resetCapture();
         if (procNode) { try { procNode.onaudioprocess = null; procNode.disconnect(); } catch { /* ignore */ } procNode = null; }
+        if (denoiseNode) { try { denoiseNode.port.postMessage('destroy'); } catch { /* ignore */ } try { denoiseNode.disconnect(); } catch { /* ignore */ } denoiseNode = null; }
         if (sourceNode) { try { sourceNode.disconnect(); } catch { /* ignore */ } sourceNode = null; }
         if (sinkNode) { try { sinkNode.disconnect(); } catch { /* ignore */ } sinkNode = null; }
         if (mediaStream) { try { mediaStream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ } mediaStream = null; }
         if (ac) { try { ac.close(); } catch { /* ignore */ } ac = null; }
         if (S.audio) { try { S.audio.onended = null; S.audio.pause(); } catch { /* ignore */ } S.audio = null; }
         S.speakSeq++; S.speaking = false; S.recognizing = false;
+        S.denoise = 'off'; S.denoiseEngine = ''; S.denoiseReason = ''; S.denoiseMs = 0; updateNoiseUI();
         S.lip.playing = false; S.talk = 0; setLiveBubble('');
       }
       function disableVoice() {

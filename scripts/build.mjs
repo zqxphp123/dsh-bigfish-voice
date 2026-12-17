@@ -17,16 +17,21 @@ function renderClient() {
   const svg = read('assets/mascot.svg').trim();
   const orbSvg = read('assets/orb.svg').trim();
   const sleepVideo = fs.readFileSync(path.join(root, 'assets/sleeping.webm')).toString('base64');
-  for (const token of ['__BIGFISH_MASCOT_SVG__', '__BIGFISH_ORB_SVG__', '__BIGFISH_SLEEP_VIDEO_B64__']) {
+  // 环境降噪：GTCRN 神经网络人声增强（16k/48k），运行时随 client.js 内联，不在安装后联网下载。
+  const gtcrnWorklet = read('vendor/gtcrn/workletProcessor.js');
+  const gtcrnWasmB64 = fs.readFileSync(path.join(root, 'vendor/gtcrn/gtcrn.wasm')).toString('base64');
+  for (const token of ['__BIGFISH_MASCOT_SVG__', '__BIGFISH_ORB_SVG__', '__BIGFISH_SLEEP_VIDEO_B64__', '__BIGFISH_GTCRN_WORKLET__', '__BIGFISH_GTCRN_WASM_B64__']) {
     if (!src.includes(token)) throw new Error('src/client.js 缺少 ' + token + ' 占位符');
   }
   // 用函数替换，避免素材中的 `$&`/`$1` 之类字符被 String.replace 当作替换模式。
   src = src.replace('__BIGFISH_VERSION__', () => JSON.stringify(pkg.version))
     .replace('__BIGFISH_MASCOT_SVG__', () => JSON.stringify(svg))
     .replace('__BIGFISH_ORB_SVG__', () => JSON.stringify(orbSvg))
-    .replace('__BIGFISH_SLEEP_VIDEO_B64__', () => sleepVideo);
+    .replace('__BIGFISH_SLEEP_VIDEO_B64__', () => sleepVideo)
+    .replace('__BIGFISH_GTCRN_WORKLET__', () => JSON.stringify(gtcrnWorklet))
+    .replace('__BIGFISH_GTCRN_WASM_B64__', () => JSON.stringify(gtcrnWasmB64));
   if (!src.includes(`id: '${pkg.name}'`)) throw new Error(`client 注册 id 与 package.json name (${pkg.name}) 不一致`);
-  for (const token of ['__BIGFISH_MASCOT_SVG__', '__BIGFISH_ORB_SVG__', '__BIGFISH_SLEEP_VIDEO_B64__', '__BIGFISH_VERSION__']) if (src.includes(token)) throw new Error('仍有未替换的占位符: ' + token);
+  for (const token of ['__BIGFISH_MASCOT_SVG__', '__BIGFISH_ORB_SVG__', '__BIGFISH_SLEEP_VIDEO_B64__', '__BIGFISH_GTCRN_WORKLET__', '__BIGFISH_GTCRN_WASM_B64__', '__BIGFISH_VERSION__']) if (src.includes(token)) throw new Error('仍有未替换的占位符: ' + token);
   return src;
 }
 function renderHost() {

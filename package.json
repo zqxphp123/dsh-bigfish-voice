@@ -1,7 +1,7 @@
 {
   "name": "dsh-bigfish-voice",
-  "version": "0.10.0",
-  "description": "大肥鱼语音助手：DSH 网页端语音唤醒、连续交流，独立桌面悬浮头像与局部气泡（Electron 透明置顶，不依赖 DSH 窗口常驻），桌宠/应用快捷直连，Markdown 固定工作流按名本地复跑与已安装应用程序记忆，30+类本地闲聊，音色克隆、二次确认停止与任务取消。",
+  "version": "0.11.0",
+  "description": "大肥鱼语音助手：DSH 网页端语音唤醒、连续交流、本地 GTCRN 神经网络人声增强/嘈杂环境降噪、独立桌面悬浮头像与局部气泡（Electron 透明置顶，不依赖 DSH 窗口常驻）、桌宠/应用快捷直连、Markdown 固定工作流按名本地复跑与已安装应用程序记忆、30+类本地闲聊，音色克隆、二次确认停止与任务取消。",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -24,7 +24,8 @@
     "docs/assets/*.png",
     "README.md",
     "LICENSE",
-    "desktop"
+    "desktop",
+    "vendor/gtcrn"
   ],
   "dsh": {
     "bundle": {
