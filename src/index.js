@@ -589,6 +589,11 @@ export function apply(ctx, config = {}) {
         return sendJson(res, 200, cancelJob(body && body.jobId));
       }
       if (method === 'GET' && sub === '/voiceprint/status') return sendJson(res, 200, speakerVerifier.status());
+      if (method === 'POST' && sub === '/voiceprint/enabled') {
+        const body = await readJson(req).catch(() => ({}));
+        if (!body || typeof body.enabled !== 'boolean') return sendJson(res, 400, { ok: false, message: 'enabled 必须是布尔值' });
+        return sendJson(res, 200, speakerVerifier.setEnabled(body.enabled));
+      }
       if (method === 'POST' && sub === '/voiceprint/enroll') {
         const body = await readJson(req, 12 * 1024 * 1024).catch(() => ({}));
         const r = await speakerVerifier.enroll(String(body && body.audio || ''));

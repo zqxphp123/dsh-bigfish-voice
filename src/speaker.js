@@ -29,7 +29,16 @@ export function cosine(a, b) {
 export function createSpeakerVerifier({ stateDir, pythonPath, log = () => {} }) {
   const dir = path.join(stateDir, 'voiceprint');
   const profilePath = path.join(dir, 'owner.json');
+  const configPath = path.join(dir, 'config.json');
   const modelPath = path.join(stateDir, 'models', 'speaker', 'campplus_zh_cn_16k.onnx');
+  // 「声纹校验」开关独立于声纹档案保存：关闭只绕过核验、不删除已录入的主人声纹，
+  // 重新开启后立即恢复只认主人；配置文件缺失或损坏时回到安全的默认值（开启）。
+  function isEnabled() {
+    try {
+      const c = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      return !(c && c.enabled === false);
+    } catch { return true; }
+  }
   function readProfile() {
     try {
       const p = JSON.parse(fs.readFileSync(profilePath, 'utf8'));
@@ -40,7 +49,17 @@ export function createSpeakerVerifier({ stateDir, pythonPath, log = () => {} }) 
   }
   function status() {
     const p = readProfile();
-    return { ok: true, enrolled: !!p, dim: p ? p.dim : SPEAKER_DIM, createdAt: p ? p.createdAt : 0, updatedAt: p ? p.updatedAt : 0, threshold: p ? p.threshold : SPEAKER_THRESHOLD, modelReady: fs.existsSync(modelPath), model: SPEAKER_MODEL_VERSION };
+    const enabled = isEnabled();
+    return { ok: true, enrolled: !!p, enabled, active: !!p && enabled, dim: p ? p.dim : SPEAKER_DIM, createdAt: p ? p.createdAt : 0, updatedAt: p ? p.updatedAt : 0, threshold: p ? p.threshold : SPEAKER_THRESHOLD, modelReady: fs.existsSync(modelPath), model: SPEAKER_MODEL_VERSION };
+  }
+  function setEnabled(enabled) {
+    const on = enabled === true;
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = configPath + '.tmp-' + process.pid;
+    fs.writeFileSync(tmp, JSON.stringify({ version: 1, enabled: on, updatedAt: Date.now() }), { mode: 0o600 });
+    fs.renameSync(tmp, configPath);
+    log('speaker gate', on ? 'enabled' : 'disabled');
+    return status();
   }
   function embed(audioDataUrl) {
     return new Promise((resolve) => {
@@ -82,6 +101,7 @@ export function createSpeakerVerifier({ stateDir, pythonPath, log = () => {} }) 
     return { ok: true, enrolled: true, dim: r.dim, createdAt: profile.createdAt, updatedAt: now, threshold: SPEAKER_THRESHOLD, seconds: r.seconds };
   }
   async function verify(audioDataUrl) {
+    if (!isEnabled()) return { ok: true, match: true, bypassed: true, disabled: true, score: null, threshold: SPEAKER_THRESHOLD, seconds: 0 };
     const p = readProfile();
     if (!p) return { ok: false, error: '还没有录入主人的声纹。', code: 'not_enrolled' };
     const r = await embed(audioDataUrl);
@@ -96,5 +116,5 @@ export function createSpeakerVerifier({ stateDir, pythonPath, log = () => {} }) 
     log('speaker verify', match ? 'pass' : 'reject', 'score=' + score.toFixed(4), 'threshold=' + threshold.toFixed(2), 'seconds=' + r.seconds.toFixed(2));
     return { ok: true, match, score: Number(score.toFixed(4)), threshold, margin: Number((score - threshold).toFixed(4)), seconds: r.seconds };
   }
-  return { status, enroll, verify, reset: () => { try { fs.rmSync(profilePath, { force: true }); } catch {} }, readProfile, modelPath };
+  return { status, setEnabled, enroll, verify, reset: () => { try { fs.rmSync(profilePath, { force: true }); } catch {} }, readProfile, modelPath };
 }

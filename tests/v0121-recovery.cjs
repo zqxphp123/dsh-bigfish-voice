@@ -112,7 +112,7 @@ function beepWav(seconds = 0.22, rate = 24000) {
     const clickId = (id) => page.evaluate((id) => document.getElementById('bigfish-voice-root').shadowRoot.getElementById(id).click(), id);
     const s0 = await snap();
     const initial = await waitFor(async () => { const d = await snap(); return d.voiceprint && d.voiceprint.enrolled ? d : null; }, 5000, 'voiceprint status loaded');
-    check('v0121.version', s0.version === '0.12.1', s0.version);
+    check('v0121.version', s0.version === '0.12.2', s0.version);
     check('initial.off', initial.phase === 'off' && !initial.enabled, initial.phase);
     await clickId('toggleBtn');
     const ready = await waitFor(async () => { const d = await snap(); return d.enabled && d.phase === 'standby' && d.lipAnalyser ? d : null; }, 14000, 'enabled mic');

@@ -58,13 +58,15 @@ function beepWav(seconds = 0.22, rate = 24000) {
     function speechCallsFix() { speakCalls.push(1); }
 
     // ---- v0.12.0 mocks ----
-    let vpEnrolled = true; let vpResponse = { ok: true, match: true, score: 0.88, threshold: 0.62 }; const vpCalls = [], enrollCalls = [], appCalls = [], commandCalls = []; let activeId = '', activeStatus = '', activeText = '', jobSeq = 0;
+    let vpEnrolled = true, vpEnabled = true; let vpResponse = { ok: true, match: true, score: 0.88, threshold: 0.62 }; const vpCalls = [], enrollCalls = [], appCalls = [], commandCalls = []; let activeId = '', activeStatus = '', activeText = '', jobSeq = 0;
+    const vpStatus = () => ({ ok: true, enrolled: vpEnrolled, enabled: vpEnabled, active: vpEnrolled && vpEnabled, dim: 192, threshold: 0.55, modelReady: true, createdAt: Date.now(), updatedAt: Date.now() });
     await page.route('**/bigfish-voice/voiceprint/**', async (route) => {
       const u = new URL(route.request().url()); const p = u.pathname.split('/').pop();
-      if (p === 'status') return json(route, 200, { ok: true, enrolled: vpEnrolled, dim: 192, threshold: 0.62, modelReady: true, createdAt: Date.now(), updatedAt: Date.now() });
+      if (p === 'status') return json(route, 200, vpStatus());
+      if (p === 'enabled') { const b = JSON.parse(route.request().postData() || '{}'); if (typeof b.enabled !== 'boolean') return json(route, 400, { ok: false, message: 'bad enabled' }); vpEnabled = b.enabled; return json(route, 200, vpStatus()); }
       if (p === 'verify') { const b = JSON.parse(route.request().postData() || '{}'); vpCalls.push({ bytes: Math.round(String(b.audio || '').length * 0.75), at: Date.now() }); return json(route, 200, vpResponse); }
       if (p === 'enroll') { enrollCalls.push(1); vpEnrolled = true; return json(route, 200, { ok: true, enrolled: true, dim: 192, seconds: 4.2, threshold: 0.62 }); }
-      if (p === 'clear') { vpEnrolled = false; return json(route, 200, { ok: true }); }
+      if (p === 'reset' || p === 'clear') { vpEnrolled = false; return json(route, 200, { ok: true, enrolled: false }); }
       return json(route, 404, { ok: false });
     });
     await page.route('**/bigfish-voice/quick/app-action', async (route) => { const b = JSON.parse(route.request().postData() || '{}'); appCalls.push(b); return json(route, 200, { matched: true, ok: true, engine: 'netease-direct', memoryHit: true, song: { id: '186016', name: '晴天', artist: '周杰伦' }, timings: { openMs: 12, wallMs: 24 }, message: '好，马上帮你播放晴天 - 周杰伦～' }); });
@@ -86,7 +88,7 @@ function beepWav(seconds = 0.22, rate = 24000) {
 
     const clickId = (id) => page.evaluate((id) => document.getElementById('bigfish-voice-root').shadowRoot.getElementById(id).click(), id);
     const s0 = await snap();
-    check('v012.version', s0.version === '0.12.1', s0.version);
+    check('v012.version', s0.version === '0.12.2', s0.version);
     const initial = await waitFor(async () => { const d = await snap(); return d.voiceprint && d.voiceprint.enrolled ? d : null; }, 5000, 'voiceprint status loaded');
     check('initial.off', initial.phase === 'off' && !initial.enabled && !initial.freshSessionGranted, { phase: initial.phase, enabled: initial.enabled, fresh: initial.freshSessionGranted, vp: initial.voiceprint });
     // 填用户称呼等实际页面有多个已启用偏好残留时不影响本隔离 profile。
@@ -163,7 +165,63 @@ function beepWav(seconds = 0.22, rate = 24000) {
     await settle((x) => commandCalls.length === 4 && x.loggingMessages.filter((m) => m.role === 'assistant' && m.text.includes('大模型已完成')).length > doneBeforeReenable, 12000, 'command after reenable done');
     check('manual-reenable-command.freshSession-true', commandCalls[3].freshSession === true, commandCalls[3]);
     check('vp.calls.counts', vpCalls.length >= 5 && hearCalls.length >= 5, { vpCalls: vpCalls.length, hearCalls: hearCalls.length });
+
+    // ⑧ v0.12.2 声纹校验可开关：关闭后不调用声纹模型也不要求已录入，清晰人声直接进入 ASR；重开恢复只认主人。
+    const vpUi = () => page.evaluate(() => { const sh = document.getElementById('bigfish-voice-root').shadowRoot; const b = sh.getElementById('vpGateBtn'); return { state: sh.getElementById('voiceprintState').textContent, btn: b && b.textContent, pressed: b && b.getAttribute('aria-pressed'), note: sh.getElementById('voiceprintNote').textContent }; });
+    const shotVp = async (name) => { await page.evaluate(() => { const sh = document.getElementById('bigfish-voice-root').shadowRoot; const det = sh.querySelector('details.settings'); det.open = true; const panel = sh.getElementById('panel'); if (!panel.classList.contains('open')) sh.getElementById('orb').click(); }); await page.waitForTimeout(350); await page.evaluate(() => { const sh = document.getElementById('bigfish-voice-root').shadowRoot; const box = sh.getElementById('voiceprintBox'); const panel = sh.getElementById('panel'); const br = box.getBoundingClientRect(), pr = panel.getBoundingClientRect(); panel.scrollTop += br.top - pr.top - 72; }); await page.waitForTimeout(350); await page.screenshot({ path: path.join(outDir, name) }); };
+    const uiOn = await vpUi();
+    check('gate.initial-on-ui', uiOn.state.includes('已锁定主人声纹') && uiOn.btn === '关闭声纹校验' && uiOn.pressed === 'true' && uiOn.note.includes('仅主人本人通过核验'), uiOn);
+    await shotVp('v0122-01-voiceprint-gate-on.png');
+    const vpCallsBeforeOff = vpCalls.length;
+    await clickId('vpGateBtn');
+    const gateOff = await waitFor(async () => { const d = await snap(); return d.voiceprint.enabled === false && d.voiceprint.enrolled === true && d.voiceprint.status === 'idle' && !d.voiceprint.busy ? d : null; }, 6000, 'voiceprint gate off');
+    const uiOff = await vpUi();
+    check('gate.off-ui-and-profile-kept', gateOff.voiceprint.enrolled === true && gateOff.voiceprint.active === false && uiOff.state.includes('声纹校验已关闭') && uiOff.btn === '开启声纹校验' && uiOff.pressed === 'false' && uiOff.note.includes('仍保留') && gateOff.loggingMessages.some((m) => m.role === 'system' && m.text.includes('已关闭主人声纹校验')), { vp: gateOff.voiceprint, ui: uiOff });
+    await shotVp('v0122-02-voiceprint-gate-off.png');
+    vpResponse = { ok: true, match: false, score: 0.21, threshold: 0.55 }; nextUtterance = '大肥鱼'; const hearBeforeBypass = hearCalls.length;
+    await page.evaluate(() => window.__bfFeedUtterance(1000, 0.13));
+    await waitFor(async () => { const d = await snap(); return hearCalls.length > hearBeforeBypass ? d : null; }, 8000, 'bypass reaches ASR');
+    const bypassDone = await settle((x) => hearCalls.length > hearBeforeBypass && !x.recognizing && x.voiceprint.status !== 'verifying', 8000, 'bypass reply settled');
+    check('gate.off-skips-verifier-and-transcribes', vpCalls.length === vpCallsBeforeOff && hearCalls.length === hearBeforeBypass + 1 && bypassDone.voiceprint.accepted === 0 && bypassDone.voiceprint.rejected === 0 && bypassDone.voiceprint.lastScore === null, { vpCalls: vpCalls.length - vpCallsBeforeOff, hear: hearCalls.length - hearBeforeBypass, vp: bypassDone.voiceprint });
+
+    // 刷新后关闭状态仍生效：自动恢复监听，不需要重新录入，也不会新建会话。
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForSelector('#bigfish-voice-root', { state: 'attached', timeout: 25000 }); await page.waitForTimeout(2200);
+    await page.evaluate(() => { const b = document.querySelector('.dsvs-boot'); if (b) b.click(); }); await page.waitForTimeout(1000);
+    const autoOff = await waitFor(async () => { const d = await snap(); return d.enabled && d.phase === 'standby' && d.denoise === 'active' && d.voiceprint.status !== 'verifying' ? d : null; }, 14000, 'auto restore with gate off');
+    const uiOffReload = await vpUi();
+    check('gate.off-persists-after-reload', autoOff.voiceprint.enabled === false && autoOff.voiceprint.enrolled === true && autoOff.voiceprint.active === false && autoOff.freshSessionGranted === false && uiOffReload.btn === '开启声纹校验' && uiOffReload.note.includes('仍保留'), { vp: autoOff.voiceprint, ui: uiOffReload });
+    const vpCallsBeforeOffReload = vpCalls.length; const hearBeforeOffReload = hearCalls.length; nextUtterance = '大肥鱼';
+    await page.evaluate(() => window.__bfFeedUtterance(1000, 0.13));
+    await waitFor(async () => { const d = await snap(); return hearCalls.length > hearBeforeOffReload ? d : null; }, 8000, 'bypass after reload');
+    await settle((x) => hearCalls.length > hearBeforeOffReload && x.voiceprint.status !== 'verifying', 8000, 'bypass after reload settled');
+    check('gate.off-after-reload-still-bypasses', vpCalls.length === vpCallsBeforeOffReload && hearCalls.length === hearBeforeOffReload + 1, { vpCalls: vpCalls.length - vpCallsBeforeOffReload, hear: hearCalls.length - hearBeforeOffReload });
+
+    // 重新开启：立即恢复只认主人；模拟的非主人声纹被拒，不进 ASR。
+    await clickId('vpGateBtn');
+    const gateOn = await waitFor(async () => { const d = await snap(); return d.voiceprint.enabled === true && d.voiceprint.active === true && !d.voiceprint.busy ? d : null; }, 6000, 'voiceprint gate on');
+    const uiOnAgain = await vpUi();
+    check('gate.reenable-ui-active', gateOn.voiceprint.enrolled === true && uiOnAgain.state.includes('已锁定主人声纹') && uiOnAgain.btn === '关闭声纹校验' && uiOnAgain.pressed === 'true' && gateOn.loggingMessages.some((m) => m.role === 'system' && m.text.includes('已开启主人声纹校验')), { vp: gateOn.voiceprint, ui: uiOnAgain });
+    await clickId('toggleBtn'); await waitFor(async () => { const d = await snap(); return !d.enabled && d.phase === 'off' ? d : null; }, 6000, 'mic off for clean reject test');
+    await clickId('toggleBtn'); await waitFor(async () => { const d = await snap(); return d.enabled && d.phase === 'standby' && d.lipAnalyser ? d : null; }, 12000, 'mic on for reject test'); await sleep(500);
+    const vpCallsBeforeOn = vpCalls.length; const hearBeforeReject = hearCalls.length; vpResponse = { ok: true, match: false, score: 0.22, threshold: 0.55 }; nextUtterance = '大肥鱼';
+    await page.evaluate(() => window.__bfFeedUtterance(1000, 0.13));
+    await waitFor(async () => { const d = await snap(); return vpCalls.length > vpCallsBeforeOn && d.voiceprint.rejected >= 1 && d.voiceprint.status !== 'verifying' ? d : null; }, 8000, 'reject when reenabled');
+    await sleep(700); const afterOnReject = await snap();
+    check('gate.reenabled-blocks-nonowner', vpCalls.length === vpCallsBeforeOn + 1 && hearCalls.length === hearBeforeReject && !afterOnReject.awake && afterOnReject.voiceprint.rejected === 1 && afterOnReject.voiceprint.accepted === 0, { vpCalls: vpCalls.length - vpCallsBeforeOn, hear: hearCalls.length - hearBeforeReject, vp: afterOnReject.voiceprint, awake: afterOnReject.awake });
+
+    // 关闭后删除声纹：保持关闭且不打断已开启的监听；没有档案仍可识别。
+    await clickId('vpGateBtn'); await waitFor(async () => { const d = await snap(); return d.voiceprint.enabled === false && !d.voiceprint.busy ? d : null; }, 6000, 'off before clear');
+    const beforeClear = await snap();
+    await clickId('vpClearBtn');
+    const afterClear = await waitFor(async () => { const d = await snap(); return d.voiceprint.enrolled === false && !d.voiceprint.busy && d.voiceprint.status === 'idle' ? d : null; }, 6000, 'clear while gate off');
+    const uiAfterClear = await vpUi();
+    check('gate.off-clear-keeps-gate-off-and-mic', autoOff.enabled === true && afterClear.enabled === beforeClear.enabled && afterClear.voiceprint.enabled === false && afterClear.voiceprint.active === false && uiAfterClear.btn === '开启声纹校验' && uiAfterClear.state.includes('校验已关闭') && uiAfterClear.note.includes('无需录入'), { enabled: afterClear.enabled, vp: afterClear.voiceprint, ui: uiAfterClear });
+    const vpCallsBeforeAnon = vpCalls.length; const hearBeforeAnon = hearCalls.length; nextUtterance = '大肥鱼';
+    await page.evaluate(() => window.__bfFeedUtterance(1000, 0.13));
+    await waitFor(async () => { const d = await snap(); return hearCalls.length > hearBeforeAnon ? d : null; }, 8000, 'anonymous allowed when off');
+    check('gate.off-no-profile-still-transcribes', vpCalls.length === vpCallsBeforeAnon && hearCalls.length === hearBeforeAnon + 1, { vpCalls: vpCalls.length - vpCallsBeforeAnon, hear: hearCalls.length - hearBeforeAnon });
     check('no.pageErrors', errs.length === 0, errs);
-    console.log('SUMMARY', JSON.stringify({ freshFlags: commandCalls.map((c) => c.freshSession), appCalls: appCalls.length, vpCalls: vpCalls.length, hearCalls: hearCalls.length }));
+    console.log('SUMMARY', JSON.stringify({ freshFlags: commandCalls.map((c) => c.freshSession), appCalls: appCalls.length, vpCalls: vpCalls.length, hearCalls: hearCalls.length, gateEnd: { enabled: (await snap()).voiceprint.enabled } }));
   } finally { await ctx.close().catch(() => {}); if (failed) process.exitCode = 1; }
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

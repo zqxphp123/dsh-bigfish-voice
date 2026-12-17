@@ -281,7 +281,7 @@ window.__ModuleLoader__.load({
         <div class="identityNote" id="identityNote">改完点「保存称呼」。唤醒时说新唤醒词，例如「小蓝，您好」；平时也可以直接喊她聊天。</div>
       </div>
       <div class="identityBox" id="voiceprintBox">
-        <div class="settingRow"><label>主人声纹</label><span class="noiseState" id="voiceprintState">未录入</span></div>
+        <div class="settingRow"><label>主人声纹</label><span class="noiseState" id="voiceprintState">未录入 · 仅认主人</span><button type="button" class="miniBtn" id="vpGateBtn" aria-pressed="true" title="开关主人声纹校验；关闭不会删除已录入的声纹">关闭声纹校验</button></div>
         <div class="vpBtns"><button type="button" class="miniBtn" id="vpRecBtn">🎙 录入我的声纹</button><button type="button" class="miniBtn danger" id="vpClearBtn" hidden>删除声纹</button></div>
         <div class="identityNote" id="voiceprintNote">只认主人的真实声音：录入约 3–5 秒自然说话；以后先用本机声纹模型核验，只有通过的主人语音才送去识别，旁人、歌曲、电视和 TTS 播报不会触发互动。声纹只保存在这台电脑。</div>
       </div>
@@ -307,7 +307,7 @@ window.__ModuleLoader__.load({
 
       document.body.appendChild(host);
       const $ = (id) => shadow.getElementById(id);
-      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn'), panelTitle: $('panelTitle'), versionLine: $('versionLine'), orbBubble: $('orbBubble'), orbBubbleText: $('orbBubbleText'), assistantName: $('assistantName'), wakeInput: $('wakeInput'), saveIdentityBtn: $('saveIdentityBtn'), identityNote: $('identityNote'), orbModeSel: $('orbModeSel'), orbModeNote: $('orbModeNote'), noiseState: $('noiseState'), noiseNote: $('noiseNote'), voiceprintState: $('voiceprintState'), voiceprintNote: $('voiceprintNote'), vpRecBtn: $('vpRecBtn'), vpClearBtn: $('vpClearBtn') };
+      const el = { panel: $('panel'), orb: $('orb'), dot: $('dot'), statusText: $('statusText'), awakeTag: $('awakeTag'), meterFill: $('meterFill'), heard: $('heard'), convo: $('convo'), toggleBtn: $('toggleBtn'), typeForm: $('typeForm'), typeInput: $('typeInput'), voiceSel: $('voiceSel'), sensRange: $('sensRange'), stopBtn: $('stopBtn'), volRange: $('volRange'), volVal: $('volVal'), hint: $('hint'), minBtn: $('minBtn'), heroTag: $('heroTag'), moodText: $('moodText'), liveBubble: $('liveBubble'), stageSvg: shadow.querySelector('#stage svg.bf-svg'), orbSvg: shadow.querySelector('#orb .orbArt svg.bf-svg'), wrap: shadow.querySelector('.wrap'), sleepVideo: $('sleepVideo'), recVoiceBtn: $('recVoiceBtn'), recStatus: $('recStatus'), recLive: $('recLive'), recTime: $('recTime'), recSave: $('recSave'), voiceName: $('voiceName'), recStopBtn: $('recStopBtn'), recList: $('recList'), importVoiceBtn: $('importVoiceBtn'), voiceFileInput: $('voiceFileInput'), workspaceName: $('workspaceName'), workspaceNote: $('workspaceNote'), saveWorkspaceBtn: $('saveWorkspaceBtn'), panelTitle: $('panelTitle'), versionLine: $('versionLine'), orbBubble: $('orbBubble'), orbBubbleText: $('orbBubbleText'), assistantName: $('assistantName'), wakeInput: $('wakeInput'), saveIdentityBtn: $('saveIdentityBtn'), identityNote: $('identityNote'), orbModeSel: $('orbModeSel'), orbModeNote: $('orbModeNote'), noiseState: $('noiseState'), noiseNote: $('noiseNote'), voiceprintState: $('voiceprintState'), voiceprintNote: $('voiceprintNote'), vpRecBtn: $('vpRecBtn'), vpClearBtn: $('vpClearBtn'), vpGateBtn: $('vpGateBtn') };
 
       const savedSens = parseFloat(localStorage.getItem(KEYS.sens) || '1');
       const savedVol = parseFloat(localStorage.getItem(KEYS.volume) || '1');
@@ -326,7 +326,7 @@ window.__ModuleLoader__.load({
         panelOpen: false, logs: [], hintTimer: null, audio: null, audioUrl: null,
         talk: 0, talkMood: '', liveTimer: null, liveUntil: 0,
         orbPos: { x: 0, y: 0 }, orbDragging: false, freshSessionGranted: false, panelSide: '', name: initialName, wakeWord: initialWake, orbBubbleText: '', orbBubbleSide: '' ,
-        vp: { enrolled: false, status: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, error: '', rejected: 0, accepted: 0, lastScore: null, busy: false },
+        vp: { enrolled: false, enabled: true, status: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, error: '', rejected: 0, accepted: 0, lastScore: null, busy: false },
         orbMode: (() => { try { return localStorage.getItem(KEYS.orbMode) === 'page' ? 'page' : 'desktop'; } catch { return 'desktop'; } })(),
         rec: { state: 'idle', stream: null, recorder: null, chunks: [], start: 0, timer: null, tick: null, seconds: 0 }, importing: false,
         custom: { ready: {}, recordings: [], active: 'default' },
@@ -679,7 +679,7 @@ window.__ModuleLoader__.load({
 
       function setPhase(p) { S.phase = p; }
       // 供自动化测试/排障读取的只读调试快照（不暴露外部输入）
-        window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, jobNeedsInput: !!S.jobNeedsInput, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null, assistantName: assistantName(), wakeWord: wakeWord(), orbBubble: S.orbBubbleText || '', orbBubbleShown: !!(el.orbBubble && el.orbBubble.classList.contains('show')), orbBubbleSide: S.orbBubbleSide || '', orbBubbleRect: (() => { try { if (el.orbBubble && el.orbBubble.classList.contains('show')) { const r = el.orbBubble.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; } } catch { /* ignore */ } return null; })(), loggingMessages: S.logs.map((m) => ({ role: m.role, text: m.text })), lastChatKind: S.lastChatKind || '', lastChatText: S.lastChatText || '', orbMode: S.orbMode, desktopManaged: !!desktopSync.managed, denoise: S.denoise, denoiseEngine: S.denoiseEngine, denoiseReason: S.denoiseReason, denoiseMs: S.denoiseMs, noiseFloor: Number(S.noise.toFixed(5)), capturing: !!S.capturing, sampleRate: S.sampleRate, freshSessionGranted: S.freshSessionGranted === true, voiceprint: { enrolled: !!S.vp.enrolled, status: S.vp.status, dim: S.vp.dim || null, rejected: S.vp.rejected || 0, accepted: S.vp.accepted || 0, lastScore: S.vp.lastScore, error: S.vp.error || '', busy: !!S.vp.busy } });
+        window.__bigfishVoiceDebug = () => ({ version: BIGFISH_VERSION, phase: S.phase, awake: S.awake, enabled: !!S.enabled, awakeUntil: S.awakeUntil || 0, awakeRemaining: Math.round(awakeRemainingMs()), lastActivityAt: S.lastActivityAt || 0, lastActivityKind: S.lastActivityKind || '', busy: S.busy, jobId: S.jobId || null, jobNeedsInput: !!S.jobNeedsInput, cancelRequested: !!S.cancelRequested, awaitingCancel: !!S.awaitingCancel, cancelConfirmReadyAt: S.cancelConfirmReadyAt || 0, speaking: S.speaking, recognizing: S.recognizing, talk: Number(S.talk.toFixed(3)), mood: S.talkMood, lipPlaying: !!S.lip.playing, lipAudioState: S.lip.ac ? S.lip.ac.state : null, lipAnalyser: !!S.lip.analyser, volume: S.volume, logs: S.logs.length, panelOpen: !!S.panelOpen, panelSide: S.panelSide, orbPos: { x: S.orbPos.x, y: S.orbPos.y }, orbDragging: !!S.orbDragging, previewId: S.previewId || '', previewPaused: S.previewAudio ? !!S.previewAudio.paused : null, previewTime: S.previewAudio ? Math.round(S.previewAudio.currentTime * 100) / 100 : null, assistantName: assistantName(), wakeWord: wakeWord(), orbBubble: S.orbBubbleText || '', orbBubbleShown: !!(el.orbBubble && el.orbBubble.classList.contains('show')), orbBubbleSide: S.orbBubbleSide || '', orbBubbleRect: (() => { try { if (el.orbBubble && el.orbBubble.classList.contains('show')) { const r = el.orbBubble.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; } } catch { /* ignore */ } return null; })(), loggingMessages: S.logs.map((m) => ({ role: m.role, text: m.text })), lastChatKind: S.lastChatKind || '', lastChatText: S.lastChatText || '', orbMode: S.orbMode, desktopManaged: !!desktopSync.managed, denoise: S.denoise, denoiseEngine: S.denoiseEngine, denoiseReason: S.denoiseReason, denoiseMs: S.denoiseMs, noiseFloor: Number(S.noise.toFixed(5)), capturing: !!S.capturing, sampleRate: S.sampleRate, freshSessionGranted: S.freshSessionGranted === true, voiceprint: { enrolled: !!S.vp.enrolled, enabled: S.vp.enabled !== false, active: !!S.vp.enrolled && S.vp.enabled !== false, status: S.vp.status, dim: S.vp.dim || null, rejected: S.vp.rejected || 0, accepted: S.vp.accepted || 0, lastScore: S.vp.lastScore, error: S.vp.error || '', busy: !!S.vp.busy } });
       function showHint(text, warn = true, transientMs = 0) {
         if (!el.hint) return;
         el.hint.textContent = text;
@@ -2020,22 +2020,31 @@ window.__ModuleLoader__.load({
       function updateVoiceprintUI() {
         if (!el.voiceprintState) return;
         const vp = S.vp, st = vp.status;
-        let text = '未录入 · 仅认主人', cls = 'noiseState fallback';
+        const gateOn = vp.enabled !== false;
+        let text = gateOn ? '未录入 · 仅认主人' : '未录入 · 校验已关闭', cls = 'noiseState fallback';
         if (st === 'recording') { text = '● 录入中 ' + ((performance.now() - vp.start) / 1000).toFixed(1) + ' 秒'; cls = 'noiseState active'; }
         else if (st === 'enrolling') { text = '正在提取声纹…'; cls = 'noiseState'; }
         else if (st === 'verifying') { text = '核验主人声纹中…'; cls = 'noiseState'; }
-        else if (vp.enrolled) { text = '● 已锁定主人声纹'; cls = 'noiseState active'; }
+        else if (vp.enrolled && gateOn) { text = '● 已锁定主人声纹'; cls = 'noiseState active'; }
+        else if (!gateOn) { text = vp.enrolled ? '● 声纹校验已关闭' : '未录入 · 校验已关闭'; cls = 'noiseState fallback'; }
         else if (st === 'error') { text = '录入失败'; cls = 'noiseState fallback'; }
         el.voiceprintState.className = cls;
         el.voiceprintState.textContent = text;
         if (el.vpRecBtn) {
-          el.vpRecBtn.disabled = st === 'enrolling';
+          el.vpRecBtn.disabled = st === 'enrolling' || !!vp.busy;
           el.vpRecBtn.textContent = st === 'recording' ? '■ 完成并保存' : st === 'enrolling' ? '⏳ 正在提取声纹…' : (vp.enrolled ? '🎙 重新录入声纹' : '🎙 录入我的声纹');
         }
-        if (el.vpClearBtn) el.vpClearBtn.hidden = !vp.enrolled || st === 'recording' || st === 'enrolling';
+        if (el.vpGateBtn) {
+          el.vpGateBtn.disabled = st === 'recording' || st === 'enrolling' || st === 'verifying' || !!vp.busy;
+          el.vpGateBtn.textContent = gateOn ? '关闭声纹校验' : '开启声纹校验';
+          el.vpGateBtn.setAttribute('aria-pressed', gateOn ? 'true' : 'false');
+          el.vpGateBtn.title = gateOn ? '当前只认主人声音；点击关闭校验（保留已录入声纹）' : '当前不区分说话人；点击重新开启只认主人';
+        }
+        if (el.vpClearBtn) el.vpClearBtn.hidden = !vp.enrolled || st === 'recording' || st === 'enrolling' || st === 'verifying' || !!vp.busy;
         if (el.voiceprintNote) {
           if (vp.error) el.voiceprintNote.textContent = vp.error;
-          else if (vp.enrolled) el.voiceprintNote.textContent = '仅主人本人通过核验的语音才会送去语音识别；旁人、歌曲、电视和 TTS 播报会被静默忽略。已锁定 ' + (vp.dim || 192) + ' 维声纹，已放行 ' + vp.accepted + ' 段，已拦截 ' + vp.rejected + ' 段。' + (Number.isFinite(vp.lastScore) ? '最近一次相似度 ' + vp.lastScore.toFixed(3) + '（阈值 ' + Number(vp.threshold || 0.55).toFixed(2) + '）。' : '');
+          else if (vp.enrolled && gateOn) el.voiceprintNote.textContent = '仅主人本人通过核验的语音才会送去语音识别；旁人、歌曲、电视和 TTS 播报会被静默忽略。已锁定 ' + (vp.dim || 192) + ' 维声纹，已放行 ' + vp.accepted + ' 段，已拦截 ' + vp.rejected + ' 段。' + (Number.isFinite(vp.lastScore) ? '最近一次相似度 ' + vp.lastScore.toFixed(3) + '（阈值 ' + Number(vp.threshold || 0.55).toFixed(2) + '）。' : '');
+          else if (!gateOn) el.voiceprintNote.textContent = vp.enrolled ? '声纹校验已关闭：不再区分是谁的声音，清晰人声都可触发互动；已录入的 ' + (vp.dim || 192) + ' 维主人声纹仍保留在本机，点「开启声纹校验」立即恢复只认主人。' : '声纹校验已关闭：无需录入声纹，清晰人声都可触发互动。需要恢复「只认主人」时点「开启声纹校验」，再录入 3–5 秒声纹即可。';
           else el.voiceprintNote.textContent = '只认主人的真实声音：点「录入我的声纹」，自然说 3–5 秒；录好后自动开启语音。旁人、歌曲、电视和 TTS 播报不会触发互动；声纹只保存在这台电脑。';
         }
       }
@@ -2053,7 +2062,7 @@ window.__ModuleLoader__.load({
         try {
           const r = await getJSON(API + '/voiceprint/status');
           if (r && r.ok) {
-            S.vp.enrolled = !!r.enrolled; S.vp.dim = r.dim || 192; S.vp.threshold = r.threshold || null;
+            S.vp.enrolled = !!r.enrolled; S.vp.enabled = r.enabled !== false; S.vp.dim = r.dim || 192; S.vp.threshold = r.threshold || null;
             if (S.vp.status !== 'recording' && S.vp.status !== 'enrolling') S.vp.status = 'idle';
             S.vp.error = r.enrolled ? '' : '';
           }
@@ -2104,7 +2113,7 @@ window.__ModuleLoader__.load({
             if (!r || !r.ok) { vp.status = 'error'; vp.error = '声纹录入失败：' + ((r && r.message) || '本机声纹模型没有给出结果'); vp.autoEnable = false; updateVoiceprintUI(); return; }
             vp.enrolled = true; vp.dim = r.dim || 192; vp.threshold = r.threshold || null; vp.status = 'idle'; vp.error = ''; vp.rejected = 0; vp.accepted = 0; vp.lastScore = null;
             updateVoiceprintUI();
-            const msg = '主人声纹已录入并锁定，以后只认你的真实声音。';
+            const msg = vp.enabled !== false ? '主人声纹已录入并锁定，以后只认你的真实声音。' : '主人声纹已录入；声纹校验当前关闭，需要时点「开启声纹校验」即可恢复只认主人。';
             addLog('system', msg); showHint(msg, false, 3600);
             const go = vp.autoEnable; vp.autoEnable = false;
             if (go) await enableVoice(true);
@@ -2118,16 +2127,44 @@ window.__ModuleLoader__.load({
       async function clearVoiceprint() {
         const vp = S.vp;
         if (vp.status === 'recording' || vp.status === 'enrolling' || vp.status === 'verifying') return;
-        if (S.enabled) disableVoice();
+        const gateOn = vp.enabled !== false;
+        if (S.enabled && gateOn) disableVoice();
         try {
           const r = await postJSON(API + '/voiceprint/reset', {});
           if (!r || !r.ok) { showHint('清除声纹失败：' + ((r && r.message) || '未知错误'), true); return; }
           vp.enrolled = false; vp.status = 'idle'; vp.error = ''; vp.rejected = 0; vp.accepted = 0; vp.lastScore = null;
-          updateVoiceprintUI(); addLog('system', '已清除主人声纹，语音唤醒已关闭。'); showHint('主人声纹已清除，下次开启前需要重新录入。', false, 3600);
+          updateVoiceprintUI();
+          if (gateOn) { addLog('system', '已清除主人声纹，语音唤醒已关闭。'); showHint('主人声纹已清除；声纹校验仍开启，下次开启语音前需要重新录入。', false, 3600); }
+          else { addLog('system', '已删除主人声纹档案；声纹校验保持关闭。'); showHint('主人声纹档案已删除；声纹校验保持关闭，清晰人声仍可正常互动。', false, 3600); }
         } catch (e) { showHint('清除声纹失败：' + shortErr(e), true); }
+      }
+      async function setVoiceprintEnabled(nextEnabled) {
+        const vp = S.vp;
+        if (vp.status === 'recording' || vp.status === 'enrolling' || vp.status === 'verifying' || vp.busy) return;
+        vp.busy = true; vp.error = ''; updateVoiceprintUI();
+        try {
+          const r = await postJSON(API + '/voiceprint/enabled', { enabled: !!nextEnabled });
+          if (!r || !r.ok) { showHint('切换声纹校验失败：' + ((r && r.message) || '未知错误'), true, 3800); return; }
+          vp.enabled = r.enabled !== false;
+          vp.enrolled = !!r.enrolled; vp.dim = r.dim || vp.dim || 192; vp.threshold = r.threshold || vp.threshold;
+          vp.accepted = 0; vp.rejected = 0; vp.lastScore = null; vp.status = 'idle';
+          if (!vp.enabled) {
+            const msg = '已关闭主人声纹校验：清晰人声都可触发互动；已录入的声纹档案仍保留。';
+            addLog('system', msg); showHint(msg, false, 3800);
+          } else if (!vp.enrolled) {
+            if (S.enabled) disableVoice();
+            const msg = '已开启主人声纹校验：还没有录入声纹，请点「🎙 录入我的声纹」并自然说 3–5 秒。';
+            addLog('system', msg); showHint(msg, true, 4600);
+          } else {
+            const msg = '已开启主人声纹校验：只放行通过核验的主人声音。';
+            addLog('system', msg); showHint(msg, false, 3200);
+          }
+        } catch (e) { showHint('切换声纹校验失败：' + shortErr(e), true); }
+        finally { vp.busy = false; updateVoiceprintUI(); }
       }
       async function verifyOwnerAudio(audio) {
         const vp = S.vp;
+        if (vp.enabled === false) return { ok: true, match: true, bypassed: true };
         if (!vp.enrolled) return { ok: false, match: false, error: 'not_enrolled' };
         const prev = vp.status; vp.status = 'verifying'; updateVoiceprintUI();
         try {
@@ -2253,11 +2290,13 @@ window.__ModuleLoader__.load({
           if (pcm.length < 1600 * 0.25) return;
           const wav = encodeWav16k(pcm);
           const audio = bytesToBase64(wav);
-          // 声纹闸门：只有通过主人声纹核验的语音才允许进入 ASR 和任何指令路由。
-          // 歌曲、视频、旁人、电视以及其它 TTS 在降噪后的声音仍会被声纹模型拒绝；失败一律关闭，不放行。
-          if (!S.vp.enrolled) return;
-          const owner = await verifyOwnerAudio(audio);
-          if (!owner.ok || !owner.match) return;
+          // 声纹闸门开启时，只有通过主人声纹核验的语音才允许进入 ASR 和任何指令路由。
+          // 关闭校验时跳过声纹模型，清晰人声都可进入识别；失败一律关闭，不放行。
+          if (S.vp.enabled !== false) {
+            if (!S.vp.enrolled) return;
+            const owner = await verifyOwnerAudio(audio);
+            if (!owner.ok || !owner.match) return;
+          }
           setPhase('recognizing');
           const data = await postJSON(PET + '/voice/hear', { audio, provider: 'dsh' });
           if (!data || !data.ok) { showHint('语音识别没有成功：' + ((data && data.message) || data && data.reason || '未知原因'), true, 6000); return; }
@@ -2318,9 +2357,9 @@ window.__ModuleLoader__.load({
 
       async function enableVoice(interactive = true) {
         if (S.enabled) return;
-        if (!S.vp.enrolled) {
+        if (S.vp.enabled !== false && !S.vp.enrolled) {
           const v = await loadVoiceprintStatus();
-          if (!v.enrolled) {
+          if (S.vp.enabled !== false && !v.enrolled) {
             showHint('开启语音前要先录入主人声纹：打开设置点「🎙 录入我的声纹」，自然说 3–5 秒即可。', true, 5200);
             updateHeard('还没有录入主人声纹，开启语音前先在设置里点「🎙 录入我的声纹」。');
             setPhase('off');
@@ -2520,7 +2559,7 @@ window.__ModuleLoader__.load({
         if (S.enabled) { disableVoice(); return; }
         if (!S.vp.enrolled) {
           const v = await loadVoiceprintStatus();
-          if (!v.enrolled) { await startVoiceprintRecording({ autoEnable: true }); return; }
+          if (S.vp.enabled !== false && !v.enrolled) { await startVoiceprintRecording({ autoEnable: true }); return; }
         }
         ensureLipEngine();
         el.toggleBtn.disabled = true;
@@ -2531,6 +2570,7 @@ window.__ModuleLoader__.load({
         else if (S.vp.status === 'idle' || S.vp.status === 'error') startVoiceprintRecording({ autoEnable: true });
       });
       if (el.vpClearBtn) el.vpClearBtn.addEventListener('click', () => { clearVoiceprint().catch(() => {}); });
+      if (el.vpGateBtn) el.vpGateBtn.addEventListener('click', () => { setVoiceprintEnabled(S.vp.enabled === false).catch(() => {}); });
       el.typeForm.addEventListener('submit', (ev) => { ev.preventDefault(); const v = (el.typeInput.value || '').trim(); if (!v) return; el.typeInput.value = ''; updateHeard('输入：' + v); ensureLipEngine(); routeUtterance(v, { typed: true }).catch((e) => addLog('system', shortErr(e))); });
       el.voiceSel.addEventListener('change', () => { S.voice = el.voiceSel.value || TTS_FALLBACK; try { localStorage.setItem(KEYS.voice, S.voice); } catch { /* ignore */ } if (S.voice.startsWith('custom:')) showHint('已选择本机克隆音色：首次播报要先在本机合成，可能要等几秒。', false, 4200); });
       el.sensRange.addEventListener('input', () => { const v = parseFloat(el.sensRange.value); if (Number.isFinite(v)) { S.sens = v; try { localStorage.setItem(KEYS.sens, String(v)); } catch { /* ignore */ } } });
@@ -2579,7 +2619,7 @@ window.__ModuleLoader__.load({
       if (wasEnabled) autoTimer = setTimeout(async () => {
         await vpReady;
         if (S.disposed || S.enabled) return;
-        if (!S.vp.enrolled) {
+        if (S.vp.enabled !== false && !S.vp.enrolled) {
           showHint('语音唤醒已升级为主人声纹锁定：本次没有自动打开麦克风，请点「🎙 录入我的声纹」，录好会自动开启语音。', true, 8000);
           updateHeard('请先录入主人声纹；录好才会开启语音，不会自动新建会话。');
           return;
