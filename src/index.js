@@ -18,6 +18,8 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createWorkflowEngine, defaultLaunchApp, cleanWorkflowName } from './workflows.js';
+import { createSpeakerVerifier } from './speaker.js';
+import { createAppActions } from './app_actions.js';
 
 export const name = 'bigfish-voice';
 export const inject = ['webServer', 'sessionController', 'workspaceRegistry'];
@@ -147,6 +149,10 @@ export function apply(ctx, config = {}) {
       return defaultLaunchApp(app, { ...ctx, platform: process.platform });
     },
   });
+  // 声纹只保存在本机 stateDir/voiceprint；识别/唤起前都必须先通过主人声纹校验。
+  const speakerVerifier = createSpeakerVerifier({ stateDir: cfg.stateDir, pythonPath, log: (...parts) => log('speaker', ...parts) });
+  // 应用级程序记忆：网易云搜索缓存 + 本机直连播放/传输控制（不创建 DSH 任务、不调用大模型）。
+  const appActions = createAppActions({ stateDir: cfg.stateDir, pythonPath, log: (...parts) => log('app', ...parts) });
 
   const sc = ctx.sessionController;
   const jobs = new Map();
@@ -360,7 +366,7 @@ export function apply(ctx, config = {}) {
       const cur = jobs.get(state.currentJobId);
       if (cur && (cur.status === 'working' || cur.status === 'needs-input')) return { busy: true, job: cur };
     }
-    const job = { id: randomUUID(), text, freshSession: options.freshSession !== false, status: 'working', reply: '', error: '', pendingInput: [], createdAt: Date.now(), updatedAt: Date.now(), abort: new AbortController() };
+    const job = { id: randomUUID(), text, freshSession: options.freshSession === true, status: 'working', reply: '', error: '', pendingInput: [], createdAt: Date.now(), updatedAt: Date.now(), abort: new AbortController() };
     jobs.set(job.id, job);
     while (jobs.size > 40) { const first = jobs.keys().next().value; if (first === state.currentJobId) break; jobs.delete(first); }
     state.currentJobId = job.id;
@@ -573,13 +579,34 @@ export function apply(ctx, config = {}) {
         const text = String(body && body.text || '').trim();
         if (!text) return sendJson(res, 400, { ok: false, message: '指令为空' });
         if (text.length > 4000) return sendJson(res, 400, { ok: false, message: '指令太长了' });
-        const r = startJob(text, { freshSession: body && body.freshSession !== false });
+        // 普通 DSH 会话只在客户端显式声明 freshSession=true（重新开启语音唤醒后的首个任务）时新建；其余指令续用当前会话。
+        const r = startJob(text, { freshSession: !!(body && body.freshSession === true) });
         if (r.busy) return sendJson(res, 409, { ok: false, code: 'busy', message: '我还在处理上一条指令，稍等一下哦', job: snapshot(r.job) });
         return sendJson(res, 200, { ok: true, jobId: r.job.id, job: snapshot(r.job) });
       }
       if (method === 'POST' && sub === '/cancel') {
         const body = await readJson(req).catch(() => ({}));
         return sendJson(res, 200, cancelJob(body && body.jobId));
+      }
+      if (method === 'GET' && sub === '/voiceprint/status') return sendJson(res, 200, speakerVerifier.status());
+      if (method === 'POST' && sub === '/voiceprint/enroll') {
+        const body = await readJson(req, 12 * 1024 * 1024).catch(() => ({}));
+        const r = await speakerVerifier.enroll(String(body && body.audio || ''));
+        return sendJson(res, r.ok ? 200 : 400, r);
+      }
+      if (method === 'POST' && sub === '/voiceprint/verify') {
+        const body = await readJson(req, 12 * 1024 * 1024).catch(() => ({}));
+        const r = await speakerVerifier.verify(String(body && body.audio || ''));
+        return sendJson(res, r.ok ? 200 : 400, r);
+      }
+      if (method === 'POST' && sub === '/voiceprint/reset') {
+        speakerVerifier.reset();
+        return sendJson(res, 200, { ok: true, enrolled: false });
+      }
+      if (method === 'POST' && sub === '/quick/app-action') {
+        const body = await readJson(req, 16 * 1024).catch(() => ({}));
+        const r = await appActions.handle(String(body && body.text || ''));
+        return sendJson(res, 200, r);
       }
       if (method === 'GET' && sub === '/settings') {
         let workspaceId = state.workspace && state.workspace.id || null;
